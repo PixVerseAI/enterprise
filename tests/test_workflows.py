@@ -41,84 +41,11 @@ def test_sound_effect_request_and_original_sound(invoke, monkeypatch, region, ke
     assert json.loads(result.stdout)["submission"] == "accepted"
 
 
-@pytest.mark.parametrize("region", ["cn", "global"])
-@pytest.mark.parametrize("last", [{"img_id": 13}, {"img_id": 13, "duration": 0}])
-def test_multi_transition_order_and_last_frame(invoke, monkeypatch, region, last):
-    """两地提交保持帧顺序、分段提示词和末帧duration原语义。"""
-    frames = [
-        {"img_id": 12, "duration": 3, "prompt": "morning"},
-        {"img_id": 11, "duration": 5, "prompt": "night"},
-        last,
-    ]
-    args = ["--json", "video", "multi-transition", "--seed", "0", "--webhook-id", "33"]
-    for frame in frames:
-        args += ["--frame", json.dumps(frame)]
-    result, requests = invoke(args, region=region)
-    assert result.exit_code == 0, result.output
-    assert len(requests) == 1
-    assert (
-        str(requests[0].url)
-        == PRODUCTION_URLS[region] + "/openapi/v2/video/multi_transition/generate"
-    )
-    assert json.loads(requests[0].content) == {
-        "multi_transition": frames,
-        "model": "v5",
-        "quality": "720p",
-        "motion_mode": "normal",
-        "seed": 0,
-        "webhook_id": "33",
-    }
-
-
-@pytest.mark.parametrize("duration", [1, 8])
-def test_multi_transition_two_frame_duration_boundaries(invoke, duration):
-    """两帧分段边界1秒和8秒都应进入服务端校验。"""
-    frames = [{"img_id": 11, "duration": duration}, {"img_id": 12, "duration": 0}]
-    result, requests = invoke(
-        [
-            "video",
-            "multi-transition",
-            "--frame",
-            json.dumps(frames[0]),
-            "--frame",
-            json.dumps(frames[1]),
-        ]
-    )
-    assert result.exit_code == 0
-    assert json.loads(requests[0].content)["multi_transition"] == frames
-
-
 def test_sound_effect_automatic_content_from_generated_video(invoke):
     """自动音效允许省略内容和原声开关，并保持生成视频来源字段。"""
     result, requests = invoke(["video", "sound-effect", "--source-video-id", "21"])
     assert result.exit_code == 0
     assert json.loads(requests[0].content) == {"source_video_id": 21}
-
-
-@pytest.mark.parametrize(
-    "frames",
-    [
-        ['{"img_id":11}'],
-        ["bad", '{"img_id":12}'],
-        ["[]", '{"img_id":12}'],
-        ['{"img_id":true,"duration":5}', '{"img_id":12}'],
-        ['{"img_id":"11","duration":5}', '{"img_id":12}'],
-        ['{"img_id":0,"duration":5}', '{"img_id":12}'],
-        ['{"img_id":11,"duration":5,"token":"x"}', '{"img_id":12}'],
-        ['{"img_id":11,"duration":true}', '{"img_id":12}'],
-        ['{"img_id":11,"duration":1.5}', '{"img_id":12}'],
-        ['{"img_id":11,"duration":5}', '{"img_id":12,"duration":false}'],
-        ['{"img_id":11,"duration":5,"prompt":null}', '{"img_id":12}'],
-        [json.dumps({"img_id": 11, "duration": 5, "prompt": "x" * 2049}), '{"img_id":12}'],
-    ],
-)
-def test_invalid_multi_transition_stops_before_network(invoke, frames):
-    """错误帧数组在认证请求之前拒绝，不创建任何任务。"""
-    args = ["--json", "video", "multi-transition"]
-    for frame in frames:
-        args += ["--frame", frame]
-    result, requests = invoke(args)
-    assert result.exit_code == 2 and not requests
 
 
 @pytest.mark.parametrize(
@@ -134,58 +61,6 @@ def test_invalid_sound_effect_stops_before_network(invoke, extra):
     """来源冲突和非法内容不进入音效生成请求。"""
     result, requests = invoke(["--json", "video", "sound-effect", *extra])
     assert result.exit_code == 2 and not requests
-
-
-@pytest.mark.parametrize("region", ["cn", "global"])
-@pytest.mark.parametrize("command", ["ecommerce-native", "ecommerce-template"])
-def test_ecommerce_named_product_reference(invoke, monkeypatch, region, command):
-    args = [
-        "--json",
-        "agent",
-        command,
-        "--image-ref",
-        '{"img_id":11,"ref_name":"product"}',
-        "--prompt",
-        "show product",
-        "--duration",
-        "15",
-        "--language-code",
-        "en-US",
-    ]
-    if command == "ecommerce-template":
-        args += ["--video-style", "personal_review"]
-    result, requests = invoke(args, region=region)
-    assert result.exit_code == 0, result.output
-    assert json.loads(requests[0].content)["img_references"] == [
-        {"img_id": 11, "ref_name": "product"}
-    ]
-
-
-@pytest.mark.parametrize(
-    "extra",
-    [
-        [],
-        ["--img-id", "12", "--image-ref", '{"img_id":11}'],
-        ["--image-ref", '{"img_id":11,"type":"subject"}'],
-    ],
-)
-def test_ecommerce_invalid_reference_combinations(invoke, extra):
-    result, requests = invoke(
-        [
-            "--json",
-            "agent",
-            "ecommerce-native",
-            "--prompt",
-            "show",
-            "--duration",
-            "15",
-            "--language-code",
-            "en-US",
-            *extra,
-        ]
-    )
-    assert result.exit_code == 2
-    assert not requests
 
 
 CASES = [
@@ -216,7 +91,8 @@ CASES = [
         {
             "image_references": [{"img_id": 11}, {"img_id": 12}],
             "prompt": "together",
-            "model": "v6",
+            "model": "v7",
+            "duration": 5,
             "quality": "720p",
             "aspect_ratio": "16:9",
         },
@@ -225,6 +101,8 @@ CASES = [
         [
             "video",
             "fusion",
+            "--model",
+            "v6",
             "--reference-mode",
             "omni",
             "--video-ref",
@@ -264,16 +142,6 @@ CASES = [
         {"source_video_id": 21, "seed": 0},
     ),
     (
-        ["video", "restyle", "--source-video-id", "21", "--restyle-id", "31"],
-        "video/restyle/generate",
-        {"source_video_id": 21, "restyle_id": 31},
-    ),
-    (
-        ["video", "restyle", "--video-media-id", "22", "--restyle-prompt", "watercolor"],
-        "video/restyle/generate",
-        {"video_media_id": 22, "restyle_prompt": "watercolor"},
-    ),
-    (
         ["video", "lipsync", "--source-video-id", "21", "--audio-media-id", "41"],
         "video/lip_sync/generate",
         {"source_video_id": 21, "audio_media_id": 41},
@@ -310,87 +178,6 @@ CASES = [
         ],
         "video/mimic/generate",
         {"img_id": 11, "source_video_id": 21, "quality": "720p", "post_reference": "image"},
-    ),
-    (
-        [
-            "video",
-            "swap",
-            "--video-media-id",
-            "22",
-            "--keyframe-id",
-            "0",
-            "--mask-id",
-            "0",
-            "--img-id",
-            "11",
-        ],
-        "video/swap/generate",
-        {"video_media_id": 22, "keyframe_id": 0, "mask_id": "0", "img_id": 11, "quality": "540p"},
-    ),
-    (
-        ["video", "modify", "--video-media-id", "22", "--prompt", "edit"],
-        "video/modify/generate",
-        {"video_media_id": 22, "prompt": "edit", "quality": "540p"},
-    ),
-    (
-        [
-            "agent",
-            "ecommerce-native",
-            "--img-id",
-            "11",
-            "--prompt",
-            "sell",
-            "--duration",
-            "15",
-            "--language-code",
-            "zh-CN",
-            "--no-lip-sync",
-            "--no-bgm",
-            "--no-caption",
-        ],
-        "video/agent/generate",
-        {
-            "agent_id": 414562414124107,
-            "img_references": [{"img_id": 11}],
-            "prompt": "sell",
-            "duration": 15,
-            "language_code": "zh-CN",
-            "quality": "720p",
-            "aspect_ratio": "9:16",
-            "lip_sync_switch": False,
-            "bgm_switch": False,
-            "caption_switch": False,
-        },
-    ),
-    (
-        [
-            "agent",
-            "ecommerce-template",
-            "--img-id",
-            "11",
-            "--prompt",
-            "sell",
-            "--duration",
-            "30",
-            "--language-code",
-            "en-US",
-            "--video-style",
-            "personal_review",
-            "--avatar",
-            "auto",
-        ],
-        "video/agent/generate",
-        {
-            "agent_id": 414562414124108,
-            "img_references": [{"img_id": 11}],
-            "prompt": "sell",
-            "duration": 30,
-            "language_code": "en-US",
-            "quality": "720p",
-            "aspect_ratio": "9:16",
-            "video_style": "personal_review",
-            "avatar": "Auto",
-        },
     ),
     (
         [
@@ -441,13 +228,7 @@ def test_generation_contract(region, args, path, payload, invoke, monkeypatch):
 @pytest.mark.parametrize(
     "args,method,path",
     [
-        (
-            ["video", "mask", "--video-media-id", "22", "--keyframe-id", "1"],
-            "POST",
-            "/video/mask/selection",
-        ),
         (["voice", "list"], "GET", "/video/tts_speaker?page_num=1&page_size=20&speaker_type=all"),
-        (["video", "restyle-list"], "GET", "/video/restyle/list?page_num=1&page_size=50"),
     ],
 )
 def test_support_routes(region, args, method, path, invoke, monkeypatch):
@@ -464,12 +245,8 @@ def test_support_routes(region, args, method, path, invoke, monkeypatch):
         ("extend", ["--prompt", "continue"]),
         ("expand", ["--aspect-ratio", "1:1"]),
         ("upscale", []),
-        ("restyle", ["--restyle-id", "31"]),
         ("lipsync", ["--audio-media-id", "41"]),
         ("mimic", ["--img-id", "11"]),
-        ("mask", ["--keyframe-id", "0"]),
-        ("swap", ["--keyframe-id", "0", "--mask-id", "0", "--img-id", "11"]),
-        ("modify", ["--prompt", "edit"]),
     ],
 )
 @pytest.mark.parametrize("sources", [[], ["--source-video-id", "21", "--video-media-id", "22"]])
@@ -516,32 +293,6 @@ def test_voice_exclusivity(command, base, audio, invoke):
             "--video-ref",
             '{"source_video_id":21,"video_media_id":22}',
         ],
-        ["video", "restyle", "--source-video-id", "21"],
-        [
-            "video",
-            "restyle",
-            "--source-video-id",
-            "21",
-            "--restyle-id",
-            "31",
-            "--restyle-prompt",
-            "style",
-        ],
-        ["video", "modify", "--source-video-id", "21", "--prompt", "x", "--mask-id", "0"],
-        [
-            "video",
-            "modify",
-            "--source-video-id",
-            "21",
-            "--prompt",
-            "x",
-            "--mask-id",
-            "0",
-            "--keyframe-id",
-            "1",
-            "--mask-url",
-            "https://example.com/mask.png",
-        ],
         ["video", "upscale", "--source-video-id", "21", "--webhook-id", "url"],
         ["agent", "mv", "--audio-media-id", "41", "--mv-style", "Custom"],
         [
@@ -559,33 +310,6 @@ def test_voice_exclusivity(command, base, audio, invoke):
 def test_invalid_combinations_never_reach_api(args, invoke):
     result, requests = invoke(["--json", *args])
     assert result.exit_code == 2 and not requests, result.output
-
-
-def test_modify_preserves_selection_order_and_keyframe_zero(invoke):
-    result, requests = invoke(
-        [
-            "video",
-            "modify",
-            "--source-video-id",
-            "21",
-            "--prompt",
-            "edit",
-            "--img-id",
-            "12",
-            "--img-id",
-            "11",
-            "--mask-id",
-            "0",
-            "--mask-id",
-            "1",
-            "--keyframe-id",
-            "0",
-        ]
-    )
-    assert result.exit_code == 0
-    payload = json.loads(requests[0].content)
-    assert payload["mask_ids"] == ["0", "1"] and payload["img_ids"] == [12, 11]
-    assert payload["keyframe_id"] == 0
 
 
 def test_mv_custom_two_references_and_no_implicit_verification(invoke, tmp_path):
@@ -668,33 +392,6 @@ def test_workflow_status_and_final_output(status, normalized, exit_code, invoke)
         "https://example.com/final.mp4" if status == "succeeded" else None
     )
     assert data["output_url_verified"] is False
-
-
-def test_mask_to_swap_and_modify_workflow(invoke):
-    mask, _ = invoke(
-        ["--json", "video", "mask", "--video-media-id", "22", "--keyframe-id", "0"],
-        {"ErrCode": 0, "Resp": {"keyframe_id": 0, "mask_info": [{"mask_id": "0"}]}},
-    )
-    info = json.loads(mask.stdout)["response"]["Resp"]
-    for command, extra in [("swap", ["--img-id", "11"]), ("modify", ["--prompt", "replace"])]:
-        result, requests = invoke(
-            [
-                "--json",
-                "video",
-                command,
-                "--video-media-id",
-                "22",
-                "--keyframe-id",
-                str(info["keyframe_id"]),
-                "--mask-id",
-                info["mask_info"][0]["mask_id"],
-                *extra,
-            ]
-        )
-        assert result.exit_code == 0, result.output
-        payload = json.loads(requests[0].content)
-        assert payload["keyframe_id"] == 0 and payload["video_media_id"] == 22
-        assert (payload["mask_id"] if command == "swap" else payload["mask_ids"][0]) == "0"
 
 
 def test_mv_submits_without_separate_audio_verification(invoke):

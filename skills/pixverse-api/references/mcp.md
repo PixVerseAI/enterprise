@@ -11,18 +11,27 @@ Discover tools from the current client's connected services. Read the descriptio
 | Balance and usage | `account_balance`, `account_usage` |
 | Image, video, and audio uploads | `image_upload`, `media_upload` |
 | Basic generation | `video_generate`, `video_from_image`, `video_f2v`, `video_fusion` |
-| Editing | `video_extend`, `video_expand`, `video_upscale`, `video_restyle`, `video_mimic`, `video_swap`, `video_modify` |
+| Editing | `video_extend`, `video_expand`, `video_upscale`, `video_mimic` |
 | Avatars and lip sync | `video_avatar`, `video_lipsync` |
-| Sound effects and multi-frame transitions | `video_sound_effect`, `video_multi_transition` |
-| Mask selection and style lists | `video_mask`, `video_restyle_list` |
+| Sound effects | `video_sound_effect` |
 | Voice management | `voice_list`, `voice_create`, `voice_delete` |
 | Video effect templates | `template_list`, `template_generate`, `template_get` |
-| Ecommerce and music videos | `agent_ecommerce_native`, `agent_ecommerce_template`, `agent_mv` |
+| Music videos | `agent_mv` |
 | Ordinary video task queries | `video_get` |
 
 These names help select capabilities; the connected service's actual tools and contracts remain authoritative. If the requested MCP service is disconnected or a tool is missing, report the specific gap. Do not claim to call a nonexistent tool or automatically substitute terminal commands or handwritten HTTP requests.
 
 ## Inputs
+
+V7 trims leading and trailing prompt whitespace before counting code points. For legacy scripts using 360p/540p, 1–2 seconds, negative prompts, multi-clip or V6 Omni, select the intended compatible model explicitly, e.g. `model=v6`. If V7 access is denied, report the error and ask before changing models. Never retry automatically. For China only, text, single-image, Fusion and first/last-frame requests can include an AI-generated content watermark using `ai_watermark="ai_gen"`. Omit this option unless requested.
+
+For V7 Fusion, omit `reference_mode`. Pass uploaded audio in `audio_references`, independently of `audio`. Example arguments for `video_fusion` with placeholder IDs:
+
+```json
+{"model":"v7","prompt":"@dancer moves to @beat","image_references":[{"img_id":11,"ref_name":"dancer"}],"audio_references":[{"audio_media_id":31,"ref_name":"beat"}],"aspect_ratio":"auto","duration":8,"quality":"2k"}
+```
+
+Legacy Omni video uses `model=v6`, `reference_mode=omni` and `duration=0`.
 
 - The client supplies business authentication through request headers; client examples use `PIXVERSE_OPENAPI_KEY`. Do not put keys in tool business arguments, read authentication files, or ask the model to transfer authentication headers.
 - The current upload tools accept a fetchable HTTPS `url`. A local file path is not a URL. Obtain a usable link through an upload method explicitly authorized by the user, or ask for a link. Do not make the CLI a prerequisite for MCP.

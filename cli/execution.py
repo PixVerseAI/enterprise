@@ -3,7 +3,7 @@
 from .client import APIError, PlatformClient
 from .protocol import InputError, prepare_arguments
 
-READ_ONLY = frozenset({"account_balance", "account_usage", "video_get", "video_restyle_list",
+READ_ONLY = frozenset({"account_balance", "account_usage", "video_get",
                        "voice_list", "template_list", "template_get"})
 
 
@@ -23,7 +23,7 @@ def failure_context(name, client=None, *, kind=None):
 def execute_operation(handler, config, parameters, *, name, timeout=60.0,
                       client_factory=PlatformClient):
     """每次调用独立创建客户端，固定认证配置并保持单次请求语义。"""
-    parameters = prepare_arguments(name, parameters)
+    parameters = prepare_arguments(name, parameters, region=config.region)
     with client_factory(config, timeout=timeout, read_only=name in READ_ONLY) as client:
         try:
             result = handler(client, **parameters)

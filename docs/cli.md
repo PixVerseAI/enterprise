@@ -26,11 +26,11 @@ Examples below use placeholder IDs and paths. Replace them with your own resourc
 |---|---|
 | Account and assets | `account balance`, `account usage`, `image upload`, `media upload` |
 | Basic generation | `video generate`, `video from-image`, `video f2v`, `video fusion` |
-| Editing and effects | `video extend`, `expand`, `upscale`, `restyle`, `sound-effect`, `multi-transition`, `mimic`, `mask`, `swap`, `modify` |
+| Editing and effects | `video extend`, `expand`, `upscale`, `sound-effect`, `mimic` |
 | Speaking characters | `video lipsync`, `video avatar` |
 | Voices | `voice list`, `voice create`, `voice delete` |
-| Templates and tasks | `template list`, `template generate`, `template get`, `video get`, `video restyle-list` |
-| Agents | `agent ecommerce-native`, `agent ecommerce-template`, `agent mv` |
+| Templates and tasks | `template list`, `template generate`, `template get`, `video get` |
+| Agents | `agent mv` |
 
 Use `pixverse-api <command> --help` for all options, types, and allowed values.
 
@@ -50,13 +50,17 @@ pixverse-api video fusion \
 pixverse-api --json video get --id 21
 ```
 
-I2V accepts an optional prompt of up to 5000 characters; the aspect ratio follows the image. Fusion supports repeated `--img-id` or `--image-ref` JSON objects with `img_id` and optional `type` and `ref_name`. V6 Omni also supports `--video-ref` and `--aspect-ratio auto`. Each video reference uses one video source and an optional `ref_name`.
+Text-to-video, single-image and Fusion default to `v7`. Choose 480p, 720p, 1080p or 2k and 3–60 whole seconds (defaults: 720p, 5 seconds). Prompts allow 20,000 Unicode code points. Omit negative prompts and leave multi-clip off. A single image sets the aspect ratio and needs no prompt. First/last frames still default to `v6`. Explicit legacy models retain their previous limits, including 5,000 characters for these prompts. Preserve the recorded model when reproducing a showcase.
 
-For requests like “have him wear this jacket,” use the uploaded IDs for the corresponding assets and refer to each by its exact name in the prompt. A space or the end of the prompt terminates a mention. For example, write `At @trail , @person wears @jacket`. A generic prompt that doesn't assign roles can still use unnamed references.
+V7 trims leading and trailing prompt whitespace before counting code points. For legacy scripts using 360p/540p, 1–2 seconds, negative prompts, multi-clip or V6 Omni, select the intended compatible model explicitly, e.g. `--model v6`. If V7 access is denied, report the error and ask before changing models. Never retry automatically. For China only, text, single-image, Fusion and first/last-frame requests can include an AI-generated content watermark using `--ai-watermark ai_gen`. Omit this option unless requested.
 
-An omitted Fusion duration is not sent; explicit values, including zero, are preserved. Use positive seconds for image mode and zero for Omni video mode. Platform validates the actual model/material combination, reference counts, and names.
+V7 Fusion accepts up to 30 images, 5 videos and 5 audio clips. Use at least one asset. Each video or audio clip must be 3–30 seconds, with a separate 30-second total per kind. Reference videos add billable time. Keep names unique across types (up to 30 characters). A visual input requires a prompt and allows automatic aspect ratio. Audio alone requires a fixed ratio and allows an omitted prompt. Reference audio and generated sound are separate controls.
 
-Local uploads remain supported. Uploaded media and mask URLs require HTTPS on the default port or 443, without embedded credentials, fragments, or whitespace. There is no supplier-domain allowlist.
+For requests like “have him wear this jacket,” use the uploaded IDs for the corresponding assets and refer to each by its exact name in the prompt. Use a space or the end of the prompt after an exact `@name`. V7 also recognizes punctuation such as `@bag,` and `@bag，`. Keep a space before adjacent words, including Chinese text. For legacy models keep a space before punctuation. For example, write `At @trail , @person wears @jacket`. A generic prompt that doesn't assign roles can still use unnamed references.
+
+For V7 Fusion, repeat `--audio-ref '{"audio_media_id":31,"ref_name":"music"}'` for uploaded audio. Combine with `--video-ref` and `--image-ref` as needed. Omit `--reference-mode`. For legacy Omni video use `--model v6 --reference-mode omni --duration 0`.
+
+Local uploads remain supported. Uploaded media URLs require HTTPS on the default port or 443, without embedded credentials, fragments, or whitespace. There is no supplier-domain allowlist.
 
 ## Usage and templates
 
@@ -83,22 +87,9 @@ Source-video operations require exactly one of `--source-video-id` or `--video-m
 pixverse-api video extend --source-video-id 21 --prompt "Continue forward" --duration 5
 pixverse-api video expand --video-media-id 22 --aspect-ratio 9:16 --quality 720p
 pixverse-api video sound-effect --video-media-id 22 --sound-effect-content 'gentle rain' --no-original-sound
-pixverse-api video multi-transition --frame '{"img_id":11,"duration":5}' --frame '{"img_id":12}'
-pixverse-api video mask --video-media-id 22 --keyframe-id 0
 ```
 
-SoundEffect generates audio for a video. Omit the content to request automatic sound effects; this command does not take a model or quality option. MultiTransition accepts at least two ordered `--frame` objects with `img_id` and optional prompt/duration. Each duration belongs to the starting frame of a segment; omit duration or set zero on the last frame. Platform validates model-specific frame counts and segment/total duration limits.
-
-Mask selection is a separate operation. It accepts an optional keyframe ID without injecting a default and does not run Swap or Modify. There is no `mask_prompt` option. Reuse the actual keyframe and mask IDs from its response for the same source video; IDs may be strings, including `"0"`.
-
-```bash
-pixverse-api video swap --video-media-id 22 --keyframe-id RETURNED_KEYFRAME --mask-id RETURNED_MASK --img-id 12
-pixverse-api video modify --video-media-id 22 --prompt "Replace the subject using the reference" \
-  --img-id 12 --keyframe-id RETURNED_KEYFRAME --mask-id RETURNED_MASK
-pixverse-api video restyle-list
-```
-
-Modify preserves the order of repeated images and masks. Mask IDs require `--keyframe-id`; mask URLs are supported by Modify only and cannot be mixed with mask IDs. Swap only accepts mask IDs. Mimic, Swap, and Modify do not support 1080p output. Query current style IDs with `video restyle-list`.
+SoundEffect generates audio for a video. Omit the content to request automatic sound effects; this command does not take a model or quality option.
 
 ## Avatar, LipSync, and custom voices
 
@@ -121,23 +112,12 @@ Custom voice creation uses an uploaded sample of at most 30 seconds and synchron
 
 Delete only an intended custom voice with `voice delete --speaker-id custom_RETURNED_ID`. Deletion accepts a `custom_` ID and supports success responses with null or empty `Resp`; it is not automatically retried.
 
-## Ecommerce and music videos
-
-| Command | Fixed agent ID | Additional requirement |
-|---|---|---|
-| `agent ecommerce-native` | `414562414124107` | Images, prompt, duration, and language code |
-| `agent ecommerce-template` | `414562414124108` | The same fields plus `video-style` |
-
-These commands do not expose an arbitrary `agent_id`. Durations are 15/30/45/60 seconds; quality is 720p/1080p; the default aspect ratio is 9:16. Template styles are `polished_commercials`, `personal_review`, and `no_personal_review`; Native does not accept this option.
+## Music videos
 
 ```bash
-pixverse-api agent ecommerce-native --img-id 11 --prompt "Show the product" --duration 15 --language-code en-US
-pixverse-api agent ecommerce-template --img-id 11 --prompt "Show the product" --duration 15 \
-  --language-code en-US --video-style polished_commercials
 pixverse-api agent mv --audio-media-id 41 --img-id 11 --mv-style Custom --preserve-outfit
 ```
 
-Ecommerce accepts either repeated `--img-id` or repeated `--image-ref '{"img_id":11,"ref_name":"product"}'`, without mixing them. References contain only `img_id` and optional `ref_name`. Use `--avatar Auto` or a model image ID string; Platform ignores avatar for `no_personal_review`. Lip sync, background music, and captions have explicit positive/negative flags. Omission uses the server default. Platform validates image counts, avatar availability, and voice IDs.
 
 MV exposes only `vibe_mv_v3_custom`, without an arbitrary type override. Upload audio and submit MV directly; audio validation is asynchronous in the supported backend. There is no separate `media verify-audio` step. Accepted submission does not prove moderation or generation succeeded.
 

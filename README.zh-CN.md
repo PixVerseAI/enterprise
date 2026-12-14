@@ -1,17 +1,28 @@
-# PixVerse Enterprise
+# PixVerse API CLI / MCP
 
 [English](README.md) | 简体中文
 
-通过命令行、远程 MCP 和面向 AI 助手的共享 Skill，使用 PixVerse 生成和编辑视频。
+用 **PixVerse V7** 把一句话、一张图，或一组图片、视频和音频变成镜头。你可以在终端用 CLI 创作，也可以让 AI 助手通过 MCP 完成。两种方式共用 `pixverse-api` Skill。
 
-## 功能概览
+https://github.com/user-attachments/assets/defa4254-485b-497d-b55a-5117644019fc
 
-- 文生视频、图生视频、首尾帧生成和多引用融合。
-- 编辑视频、添加音效、提高清晰度，以及生成数字人和口型同步视频。
-- 使用模板、电商广告、音乐视频和自定义音色。
-- 上传素材、查询积分与用量，以及查询任务。
+用 100 秒看懂 PixVerse V7 的三种创作方式。对话界面为模拟演示，三段成片来自 Playground。
 
-具体能力和支持的参数取决于 API 及账号权限。
+[试用 CLI](#cli-快速开始) · [接入 MCP](#mcp-快速开始) · [浏览 12 个示例](skills/pixverse-api/references/showcase.md) · [从 0.8.0 升级](docs/installation.md#upgrade-to-090)
+
+## 0.9.0 版本更新
+
+| 创作方式 | CLI | MCP | 默认模型 |
+|---|---|---|---|
+| 文生视频 | `video generate` | `video_generate` | V7 |
+| 单图生视频 | `video from-image` | `video_from_image` | V7 |
+| 多模态融合 | `video fusion` | `video_fusion` | V7 |
+| 首尾帧 | `video f2v` | `video_f2v` | V6 |
+| 视频续写 | `video extend` | `video_extend` | V6 |
+
+**升级前请确认账号有 V7 权限。** 如果 V7 请求返回 `FEATURE_ACCESS_DENIED`，系统会停止，不会自动切换模型重试。要沿用负向提示词、多镜头等 V6 设置，请在 CLI 显式传入 `--model v6`，或在 MCP 中指定 `"model": "v6"`。已移除的命令和共享 Skill 更新方法见[升级说明](docs/installation.md#upgrade-to-090)（英文）。
+
+还支持视频扩画、超分、音效、动作模仿、口型同步、数字人和音乐视频。模板、音色、素材上传、积分和任务查询见 [CLI 指南](docs/cli.md)和 [MCP 指南](docs/mcp.md)。
 
 ## 让 AI 助手安装
 
@@ -44,7 +55,16 @@ pixverse-api --region cn --json account balance
 
 使用 `--region cn` 选择生产 API：`https://app-api.pixverseai.cn`。不要把 Key 发到聊天或提交到代码仓库。
 
-完整命令、参数和任务结果说明见 [CLI 指南](docs/cli.md)（英文）。
+### 生成第一个 V7 镜头
+
+已开通 V7 的账号可以运行下面的命令。它会提交**一笔付费任务**，生成 3 秒视频。省略 `--model` 时默认使用 V7。
+
+```bash
+pixverse-api --region cn --json video generate --quality 480p --duration 3 \
+  --prompt "清晨，一艘红色独木舟划过群山环绕的湖面，镜头沿着船尾的涟漪缓缓推进。"
+```
+
+将返回的 `video_id` 代入 `pixverse-api --region cn --json video get --id <video_id>` 查询进度。生成期间请沿用同一个 ID。图片上传、Fusion 和任务结果见 [CLI 指南](docs/cli.md)（英文）。
 
 ## MCP 快速开始
 

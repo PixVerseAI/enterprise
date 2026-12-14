@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "pixverse-platform-cli"
-version = "0.8.0"
+version = "0.9.0"
 description = "PixVerse Platform OpenAPI command-line client"
 readme = "README.md"
 requires-python = ">=3.10"

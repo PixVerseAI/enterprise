@@ -13,8 +13,8 @@ from .catalog import register_catalog
 from .client import APIError, PlatformClient, redact
 from .config import API_KEY_ENV, Config, ConfigurationError
 from .execution import execute_operation, failure_context
-from .protocol import InputError
-from .workflows import register_workflows, webhook
+from .protocol import InputError, add_access_hint
+from .workflows import GENERATION_MODEL, GENERATION_QUALITY, WATERMARK, register_workflows, webhook
 
 
 class CommandError(click.ClickException):
@@ -31,6 +31,8 @@ class CommandError(click.ClickException):
                                    "error": self.error}, ensure_ascii=False), err=True)
         else:
             click.echo(f"错误：{self.message}", err=True)
+            if self.error.get("hint"):
+                click.echo(self.error["hint"], err=True)
             if self.error.get("trace_id"):
                 click.echo(f"Trace ID：{self.error['trace_id']}", err=True)
             if self.error.get("response"):
@@ -54,7 +56,9 @@ def action(fn):
                 client_factory=PlatformClient
             )
         except APIError as exc:
-            raise CommandError(exc.as_dict(), options["json"]) from None
+            detail = exc.as_dict()
+            add_access_hint(name, kwargs, detail)
+            raise CommandError(detail, options["json"]) from None
         except ConfigurationError as exc:
             raise CommandError(
                 {"type": "configuration", "message": str(exc), **failure_context(name)},
@@ -169,23 +173,19 @@ def video():
 
 def generation_options(fn, *, prompt_required=True):
     for option in [
-        click.option("--prompt", required=prompt_required, help="正向提示词，最多 5000 个字符。"),
-        click.option(
-            "--model", default="v6", show_default=True, help="模型名称；可用性由服务端校验。"
-        ),
-        click.option("--duration", type=click.IntRange(min=1), default=5, show_default=True),
-        click.option(
-            "--quality",
-            type=click.Choice(["360p", "540p", "720p", "1080p"]),
-            default="720p",
-            show_default=True,
-        ),
+        click.option("--prompt", required=prompt_required,
+                     help="V7 最多 20000 字符，旧模型最多 5000。"),
+        click.option(*GENERATION_MODEL[0], **GENERATION_MODEL[1]),
+        click.option("--duration", type=click.IntRange(min=1), default=5, show_default=True,
+                     help="V7 为 3–60 秒。"),
+        click.option(*GENERATION_QUALITY[0], **GENERATION_QUALITY[1]),
+        click.option(*WATERMARK[0], **WATERMARK[1]),
         click.option("--seed", type=click.IntRange(0, 2147483647)),
-        click.option("--negative-prompt", help="反向提示词；具体模型支持由服务端校验。"),
+        click.option("--negative-prompt", help="反向提示词，V7 不支持。"),
         click.option("--webhook-id", help="同账号的正整数字符串 Webhook ID。"),
         click.option("--audio/--no-audio", default=None, help="是否生成音频；省略使用服务端默认。"),
         click.option(
-            "--multi-clip/--no-multi-clip", default=None, help="多镜头开关；依赖模型支持。"
+            "--multi-clip/--no-multi-clip", default=None, help="多镜头开关，V7 不支持开启。"
         ),
     ]:
         fn = option(fn)
@@ -193,7 +193,8 @@ def generation_options(fn, *, prompt_required=True):
 
 
 def generation_payload(
-    prompt, model, duration, quality, seed, audio, multi_clip, negative_prompt=None, webhook_id=None
+    prompt, model, duration, quality, seed, audio, multi_clip, negative_prompt=None,
+    webhook_id=None, ai_watermark=None,
 ):
     """构造基础生成载荷，保留可选字段的省略与显式false。"""
     payload = dict(prompt=prompt, model=model, duration=duration, quality=quality)
@@ -204,6 +205,7 @@ def generation_payload(
         ("generate_audio_switch", audio),
         ("generate_multi_clip_switch", multi_clip),
         ("negative_prompt", negative_prompt),
+        ("ai_watermark", ai_watermark),
     ]:
         if value is not None:
             payload[key] = value

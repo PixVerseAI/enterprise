@@ -12,25 +12,19 @@ Browse original example videos, input assets, prompts, and recorded settings. Vi
 | SC-04 | <a href="#sc-04-mountain-hiking-with-three-references">Mountain hiking with three references</a> | `video fusion` | `video_fusion` |
 | SC-05 | <a href="#sc-05-continue-shaping-a-pottery-cup">Continue shaping a pottery cup</a> | `video extend` | `video_extend` |
 | SC-06 | <a href="#sc-06-widen-a-lighthouse-coastline">Widen a lighthouse coastline</a> | `video expand` | `video_expand` |
-| SC-07 | <a href="#sc-07-turn-street-dance-into-hand-drawn-animation">Turn street dance into hand-drawn animation</a> | `video restyle` | `video_restyle` |
 | SC-08 | <a href="#sc-08-improve-the-animation-resolution">Improve the animation resolution</a> | `video upscale` | `video_upscale` |
 | SC-09 | <a href="#sc-09-add-gentle-rain-sounds">Add gentle rain sounds</a> | `video sound-effect` | `video_sound_effect` |
-| SC-10 | <a href="#sc-10-city-street-from-morning-to-night">City street from morning to night</a> | `video multi-transition` | `video_multi_transition` |
-| SC-11 | <a href="#sc-11-remove-a-floor-lamp">Remove a floor lamp</a> | `video modify` | `video_modify` |
 | SC-12 | <a href="#sc-12-animate-a-character-with-a-dance-reference">Animate a character with a dance reference</a> | `video mimic` | `video_mimic` |
 | SC-13 | <a href="#sc-13-a-short-lifestyle-message">A short lifestyle message</a> | `video lipsync` | `video_lipsync` |
 | SC-14 | <a href="#sc-14-a-welcoming-brand-introduction">A welcoming brand introduction</a> | `video avatar` | `video_avatar` |
-| SC-15 | <a href="#sc-15-replace-a-corridor-character">Replace a corridor character</a> | `video swap` | `video_swap` |
 | SC-16 | <a href="#sc-16-midnight-haunts-music-video">Midnight Haunts music video</a> | `agent mv` | `agent_mv` |
-| SC-17 | <a href="#sc-17-a-presenter-introduces-a-crossbody-bag">A presenter introduces a crossbody bag</a> | `agent ecommerce-native` | `agent_ecommerce_native` |
-| SC-18 | <a href="#sc-18-a-crossbody-bag-ad-without-a-visible-presenter">A crossbody bag ad without a visible presenter</a> | `agent ecommerce-template` | `agent_ecommerce_template` |
 
 ## Recreate an example
 
 - Read only the selected example. Complete recorded settings are available in [showcase data](showcase.json), under its case ID.
 - Download the linked input assets and upload them to the active account. Use the new IDs returned by that connection. Historical account-bound IDs and webhook IDs are omitted.
 - Recorded settings use historical Platform field names and are not ready-to-submit MCP arguments. Map them through the connected tool's input schema or the installed CLI's `--help`; preserve explicit `false`, zero, reference names, and input order.
-- Obtain a current voice for TTS. For Swap, run Mask Selection again and pair its returned keyframe/mask IDs with the same uploaded source video. The displayed mask is a visual reference.
+- Obtain a current voice for TTS.
 - Known request fields are preserved; missing historical fields are not invented. Original files, prompts, settings, and output videos are retained. A new run may differ, even with the same seed.
 - Viewing examples does not authorize generation. Submit only within the user's requested scope and budget, and retain accepted task IDs when querying results.
 
@@ -235,31 +229,6 @@ No generation prompt was supplied in the recorded request.
 
 https://github.com/user-attachments/assets/bcf2daed-b29e-4872-a7b8-7395c9d8ba02
 
-## SC-07 Turn street dance into hand-drawn animation
-
-CLI: `pixverse-api video restyle` · MCP: `video_restyle`
-
-### Inputs
-
-https://github.com/user-attachments/assets/bf6111d7-f0d9-446b-9b56-756ad98cccf2
-
-### Original prompt
-
-> A vivid hand-drawn 2D anime animation, bold black ink outlines, cel-shaded illustrated face and clothing, flat graphic colors and a painted cartoon background. The whole scene is fully illustrated frame by frame.
-
-### Recorded settings
-
-```json
-{
-  "seed": 610604,
-  "negative_prompt": "photorealism, realistic photograph, live action, blurry, flicker, text, logo"
-}
-```
-
-### Original example video
-
-https://github.com/user-attachments/assets/9c423403-da08-40a5-8695-444934f9d170
-
 ## SC-08 Improve the animation resolution
 
 CLI: `pixverse-api video upscale` · MCP: `video_upscale`
@@ -309,70 +278,6 @@ https://github.com/user-attachments/assets/f6a87eb7-d08f-4628-96e8-6ebc96824a98
 ### Original example video
 
 https://github.com/user-attachments/assets/f5b6e4b9-5720-4ac9-a3b9-ac64ca653537
-
-## SC-10 City street from morning to night
-
-CLI: `pixverse-api video multi-transition` · MCP: `video_multi_transition`
-
-### Inputs
-
-![Morning frame](https://media.pixverse.ai/openapi%2Fd6a0814f-52d8-4697-a326-4cac1149a76c_0c9389e7336d79557fabbfc0b5131dd2_auto.png)
-
-![Sunset frame](https://media.pixverse.ai/openapi%2F1be347e7-4fe1-431a-a62d-f07b01d1f34e_01241b4d76e78e4e4a0c8a94bf473627_auto.png)
-
-![Night frame](https://media.pixverse.ai/openapi%2F413057cb-8855-45e5-8a29-193f33c8f39c_5fd0cd0a6cd405ff9cf53dcc702c5f08_auto.png)
-
-### Original prompt
-
-> Smooth cinematic time lapse of the same city street corner transitioning naturally from morning to golden sunset and then blue hour night. Keep the architecture, street layout and camera angle consistent while the sky and lights gradually change. No cuts, no people, no cars, no text.
-
-### Recorded settings
-
-```json
-{
-  "model": "v5",
-  "quality": "720p",
-  "motion_mode": "normal",
-  "seed": 631401,
-  "water_mark": false
-}
-```
-
-Frame prompts and per-segment durations are retained in [showcase data](showcase.json).
-
-- The two starting frames each request five seconds; the final frame omits duration. The measured output is shorter than the requested segment total.
-
-### Original example video
-
-https://github.com/user-attachments/assets/5b56f846-3fa5-4c1a-9b3a-b37d015b89e9
-
-## SC-11 Remove a floor lamp
-
-CLI: `pixverse-api video modify` · MCP: `video_modify`
-
-### Inputs
-
-https://github.com/user-attachments/assets/df24b8aa-c3dc-49cb-98b4-fa3f118c0462
-
-### Original prompt
-
-> Remove the freestanding floor lamp with the cream shade on the right side of the room throughout the video. Fill the area naturally with the existing plain wall, baseboard and wooden floor. Keep the woman, her walking motion, sofa, table, plants, room lighting and static camera unchanged. Do not remove any other object or add objects, text or logos.
-
-### Recorded settings
-
-```json
-{
-  "quality": "720p",
-  "water_mark": false,
-  "seed": 12345
-}
-```
-
-- The original request used no reference image or mask.
-
-### Original example video
-
-https://github.com/user-attachments/assets/6d42014e-8ac7-4dfe-8947-6d4d4fb1f9b4
 
 ## SC-12 Animate a character with a dance reference
 
@@ -455,36 +360,6 @@ The original Chinese speech text is retained verbatim in [showcase data](showcas
 
 https://github.com/user-attachments/assets/8fc6c4ce-0b21-4983-a17c-4cb38c5cbb7c
 
-## SC-15 Replace a corridor character
-
-CLI: `pixverse-api video swap` · MCP: `video_swap`
-
-### Inputs
-
-https://github.com/user-attachments/assets/a7914f49-2069-4a85-a4dd-32124c0c13e8
-
-![Replacement character](https://media.pixverse.ai/openapi%2Fdac6d26d-023b-41b8-97e8-387c10918137_72f4a17fd5d2e87c014727dd535570b9_auto.png)
-
-![Historical mask preview](https://media.pixverse.ai/openapi%2F707a0935-683e-4fcb-a349-fc2d805926db_f7b8f400dd1270edce434f329fe0b9c0_auto.png)
-
-No generation prompt was supplied in the recorded request.
-
-### Recorded settings
-
-```json
-{
-  "quality": "720p",
-  "seed": 631303,
-  "water_mark": false
-}
-```
-
-- The mask image is a historical visual reference only. Run Mask Selection on the same newly uploaded source video and use its actual returned keyframe and mask IDs.
-
-### Original example video
-
-https://github.com/user-attachments/assets/cd4b2546-4065-414d-b10e-7d776a135901
-
 ## SC-16 Midnight Haunts music video
 
 CLI: `pixverse-api agent mv` · MCP: `agent_mv`
@@ -524,86 +399,6 @@ https://github.com/user-attachments/assets/e177583c-8aab-4087-a229-5831800f1d89
 ### Original example video
 
 https://github.com/user-attachments/assets/9f17f892-a36b-463f-ac31-33c1721986ef
-
-## SC-17 A presenter introduces a crossbody bag
-
-CLI: `pixverse-api agent ecommerce-native` · MCP: `agent_ecommerce_native`
-
-### Inputs
-
-![Product image](https://media.pixverse.ai/openapi%2F123d96e0-3699-4ce1-aad3-dabe4c75dac1_f4b175fa5baeda26a5b75c96d812fa77_auto.png)
-
-![Presenter image](https://media.pixverse.ai/openapi%2F405629b4-2fbe-4899-9e5d-f32d8e2f13c1_a91291bd391b8f757ab95e5019cfa8b4_auto.png)
-
-### Original prompt
-
-> Create a 15-second contemporary fashion advertisement featuring the supplied female presenter and the exact cognac-brown leather crossbody bag from the product image. Start with the presenter introducing the bag in a naturally lit apartment, cut to clear close-ups of its curved flap, stitching and brass clasp, then show her wearing the same bag across her body as she walks outdoors. End with a composed hero shot of the bag. Keep the presenter's face and clothing consistent and preserve the bag's shape, color, single strap and hardware across shots. Use elegant camera movement, believable handling, concise natural English narration and readable English captions. Do not invent brands, prices, logos or unsupported material claims.
-
-### Recorded settings
-
-```json
-{
-  "agent_id": 414562414124107,
-  "duration": 15,
-  "quality": "720p",
-  "aspect_ratio": "16:9",
-  "language_code": "en-US",
-  "lip_sync_switch": true,
-  "bgm_switch": true,
-  "caption_switch": true,
-  "img_references": [
-    {
-      "ref_name": "product"
-    }
-  ]
-}
-```
-
-- Use the presenter image for the avatar input and the bag image for the product reference.
-- No seed, watermark, video references, or webhook was supplied in the recorded request.
-
-### Original example video
-
-https://github.com/user-attachments/assets/47bb9ddc-65b8-42a8-9041-de08d8042087
-
-## SC-18 A crossbody bag ad without a visible presenter
-
-CLI: `pixverse-api agent ecommerce-template` · MCP: `agent_ecommerce_template`
-
-### Inputs
-
-![Product image](https://media.pixverse.ai/openapi%2F123d96e0-3699-4ce1-aad3-dabe4c75dac1_f4b175fa5baeda26a5b75c96d812fa77_auto.png)
-
-### Original prompt
-
-> Create a 15-second contemporary fashion advertisement for the exact cognac-brown leather crossbody bag in the product image. Present the bag without any visible face or identifiable person; hands or cropped body may demonstrate it, with off-camera narration. Use a naturally lit apartment, clear close-ups of the curved flap, stitching and brass clasp, and a lifestyle view showing the bag worn across the body. End with a composed hero shot. Preserve the bag's shape, color, single strap and hardware across shots. Use elegant camera movement, believable handling, concise natural English narration and readable English captions. Do not invent brands, prices, logos or unsupported material claims.
-
-### Recorded settings
-
-```json
-{
-  "agent_id": 414562414124108,
-  "duration": 15,
-  "quality": "720p",
-  "aspect_ratio": "16:9",
-  "language_code": "en-US",
-  "lip_sync_switch": true,
-  "bgm_switch": true,
-  "caption_switch": true,
-  "img_references": [
-    {
-      "ref_name": "product"
-    }
-  ],
-  "video_style": "no_personal_review"
-}
-```
-
-- No seed, watermark, video references, or webhook was supplied in the recorded request.
-
-### Original example video
-
-https://github.com/user-attachments/assets/70fd5f68-8af3-4071-ab93-d19a03726e83
 
 ## Video templates
 

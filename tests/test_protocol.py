@@ -1,6 +1,7 @@
 """协议回归仅使用合成凭据和 MockTransport，不访问真实 Platform。"""
 
 import json
+from pathlib import Path
 
 import httpx
 import pytest
@@ -63,22 +64,22 @@ def test_contract_comparison_preserves_actual_constraints(left, right):
 
 
 
-def test_all_31_business_commands_have_contracts():
+def test_all_23_business_commands_have_contracts():
     from cli.cli import cli
 
     names = {f"{group.name}_{name.replace('-', '_')}"
              for group in cli.commands.values() for name in group.commands}
-    assert names == set(SCHEMAS) and len(names) == 31
+    assert names == set(SCHEMAS) and len(names) == 23
 
 
 def test_cli_help_fields_enums_and_defaults_match_contract():
     from cli.cli import cli
 
     aliases = {"creation_type": "creation_types", "credits_status": "credits_statuses",
-               "frame": "frames", "raw_inputs": "inputs", "image_ref": "image_references",
+               "audio_ref": "audio_references", "raw_inputs": "inputs",
+               "image_ref": "image_references",
                "video_ref": "video_references", "lyric_timestamp_file": "lyric_timestamp"}
-    array_images = {"video_fusion", "video_modify", "template_generate",
-                    "agent_ecommerce_native", "agent_ecommerce_template"}
+    array_images = {"video_fusion", "template_generate"}
     for group in cli.commands.values():
         for name, command in group.commands.items():
             tool = f"{group.name}_{name.replace('-', '_')}"
@@ -89,8 +90,6 @@ def test_cli_help_fields_enums_and_defaults_match_contract():
                     continue
                 if parameter.name == "img_id" and tool in array_images:
                     field = "img_ids"
-                if tool == "video_modify" and parameter.name in ("mask_id", "mask_url"):
-                    field = parameter.name + "s"
                 if tool == "template_list" and parameter.name == "template_id":
                     field = "template_ids"
                 covered.add(field)
@@ -117,8 +116,9 @@ def test_cli_help_fields_enums_and_defaults_match_contract():
 
 @pytest.mark.parametrize("region", ["cn", "global"])
 @pytest.mark.parametrize("prompt", [None, "", " ", "x" * 5000])
-def test_i2v_optional_prompt_preserves_intent(region, prompt, invoke, monkeypatch):
-    args = ["--json", "video", "from-image", "--img-id", "101"]
+@pytest.mark.parametrize("model", ["v7", "v6"])
+def test_i2v_optional_prompt_preserves_intent(region, prompt, invoke, model):
+    args = ["--json", "video", "from-image", "--img-id", "101", "--model", model]
     result, requests = invoke(
         args + ([] if prompt is None else ["--prompt", prompt]), region=region
     )
@@ -126,7 +126,7 @@ def test_i2v_optional_prompt_preserves_intent(region, prompt, invoke, monkeypatc
     payload = json.loads(requests[0].content)
     assert ("prompt" in payload) == (prompt is not None)
     if prompt is not None:
-        assert payload["prompt"] == prompt
+        assert payload["prompt"] == (prompt.strip() if model == "v7" else prompt)
     assert "aspect_ratio" not in payload
 
 
@@ -136,7 +136,7 @@ def test_i2v_optional_prompt_preserves_intent(region, prompt, invoke, monkeypatc
 ])
 @pytest.mark.parametrize("duration", [None, 0, 5])
 def test_fusion_duration_not_rewritten(references, duration, invoke):
-    args = ["--json", "video", "fusion", "--prompt", "x", "--aspect-ratio", "auto",
+    args = ["--json", "video", "fusion", "--model", "v6", "--prompt", "x", "--aspect-ratio", "auto",
             "--no-audio", "--seed", "0", *references]
     result, requests = invoke(args + ([] if duration is None else ["--duration", str(duration)]))
     assert result.exit_code == 0, result.output
@@ -168,17 +168,6 @@ def test_avatar_prompt_limit_is_formal_validation(invoke):
     assert error["error"]["code"] == "FIELD_RANGE"
 
 
-@pytest.mark.parametrize("keyframe", [None, 0, 27])
-def test_mask_keyframe_optional_and_preserved(keyframe, invoke):
-    args = ["--json", "video", "mask", "--video-media-id", "201"]
-    result, requests = invoke(args + ([] if keyframe is None else ["--keyframe-id", str(keyframe)]))
-    assert result.exit_code == 0, result.output
-    payload = json.loads(requests[0].content)
-    assert ("keyframe_id" in payload) == (keyframe is not None)
-    if keyframe is not None:
-        assert payload["keyframe_id"] == keyframe
-
-
 def test_voice_list_defaults_to_combined_endpoint(invoke):
     result, requests = invoke(["--json", "voice", "list"])
     assert result.exit_code == 0
@@ -206,19 +195,17 @@ DEFERRED = [
     ["video", "from-image", "--img-id", "101", "--negative-prompt", "x" * 2049],
     ["video", "f2v", "--first-frame-img", "101", "--last-frame-img", "102", "--prompt", "x",
      "--negative-prompt", "x" * 2049],
-    ["video", "restyle", "--video-media-id", "201", "--restyle-id", "10",
-     "--negative-prompt", "x" * 2049],
     ["video", "avatar", "--img-id", "101", "--tts-speaker-id", "x" * 257,
      "--tts-content", "a valid synthetic sentence for a speaker sample"],
     ["video", "lipsync", "--video-media-id", "201", "--tts-speaker-id", "speaker",
      "--tts-content", "x" * 5001],
-    ["agent", "ecommerce-native", "--prompt", "x", "--duration", "15", "--language-code", "en-US",
-     "--avatar", "not-valid", *[p for i in range(6) for p in ("--img-id", str(101 + i))]],
 ]
 
 
 @pytest.mark.parametrize("args", DEFERRED, ids=[f"deferred-{i}" for i in range(len(DEFERRED))])
 def test_dynamic_business_validation_is_forwarded_once(args, invoke):
+    if args[1] in ("fusion", "generate", "from-image") and "--model" not in args:
+        args = [*args, "--model", "v6"]
     result, requests = invoke(["--json", *args], response={
         "ErrCode": 4001, "ErrMsg": "Platform business rule",
         "Error": {"Message": "Platform decides this combination", "Field": "synthetic"},
@@ -228,24 +215,6 @@ def test_dynamic_business_validation_is_forwarded_once(args, invoke):
     assert data["stage"] == "upstream" and data["submission_state"] == "rejected"
     assert data["error"]["message"] == "Platform decides this combination"
     assert data["error"]["response"]["Error"]["Field"] == "synthetic"
-
-
-@pytest.mark.parametrize("frames", [
-    [{"img_id": 101, "duration": 1}] * 7 + [{"img_id": 102}],
-    [{"img_id": 101}, {"img_id": 102}],
-    [{"img_id": 101, "duration": 0}, {"img_id": 102}],
-    [{"img_id": 101, "duration": 9}, {"img_id": 102}],
-    [{"img_id": 101, "duration": 6}, {"img_id": 102, "duration": 5}, {"img_id": 103}],
-    [{"img_id": 101, "duration": 5}, {"img_id": 102, "duration": 1}],
-])
-def test_multitransition_dynamic_limits_not_local(frames, invoke):
-    args = ["--json", "video", "multi-transition"]
-    for frame in frames:
-        args += ["--frame", json.dumps(frame)]
-    result, requests = invoke(args, response={"ErrCode": 4001, "ErrMsg": "Platform frame limit"})
-    assert result.exit_code == 1 and len(requests) == 1
-    assert json.loads(requests[0].content)["multi_transition"] == frames
-    assert body(result)["submission_state"] == "rejected"
 
 
 @pytest.mark.parametrize("words", [
@@ -300,10 +269,8 @@ def test_create_invalid_response_id_means_unknown(identifier, invoke):
 @pytest.mark.parametrize("url", ["http://example.com/x", "https://example.com/x#part",
                                  "https://example.com:8443/x", "https://user:pass@example.com/x",
                                  "https://example.com/a b"])
-def test_url_contract_is_same_for_upload_and_mask(url, invoke):
-    for args in (["image", "upload", "--url", url],
-                 ["video", "modify", "--video-media-id", "201", "--prompt", "x",
-                  "--mask-url", url]):
+def test_url_contract_for_uploads(url, invoke):
+    for args in (["image", "upload", "--url", url], ["media", "upload", "--url", url]):
         result, requests = invoke(["--json", *args])
         assert result.exit_code == 2 and not requests
         assert body(result)["error"]["code"] == "FIELD_FORMAT"
@@ -370,3 +337,148 @@ def test_formal_extend_limit_is_retained(invoke):
                                "--prompt", "x", "--negative-prompt", "x" * 2049])
     assert result.exit_code == 2 and not requests
     assert body(result)["error"]["code"] == "FIELD_RANGE"
+
+
+@pytest.mark.parametrize("region", ["cn", "global"])
+@pytest.mark.parametrize("command,extra", [
+    ("generate", ["--prompt", "😀" * 20000]),
+    ("from-image", ["--img-id", "101"]),
+    ("fusion", ["--audio-ref", '{"audio_media_id":9007199254740993}']),
+])
+@pytest.mark.parametrize("quality,duration", [("480p", 3), ("720p", 5), ("1080p", 15), ("2k", 60)])
+def test_v7_default_payload(invoke, region, command, extra, quality, duration):
+    result, requests = invoke(["video", command, *extra, "--quality", quality,
+                               "--duration", str(duration), "--no-audio"], region=region)
+    assert result.exit_code == 0 and len(requests) == 1
+    payload = json.loads(requests[0].content)
+    assert payload["model"] == "v7" and payload["generate_audio_switch"] is False
+    assert payload["quality"] == quality and payload["duration"] == duration
+    if command == "from-image":
+        assert "aspect_ratio" not in payload and "prompt" not in payload
+    elif command == "fusion":
+        assert payload["audio_references"] == [{"audio_media_id": 9007199254740993}]
+        assert {"image_references", "video_references", "prompt"}.isdisjoint(payload)
+
+
+@pytest.mark.parametrize("args", [
+    ["generate", "--prompt", "x", "--duration", "2"],
+    ["generate", "--prompt", "x", "--duration", "61"],
+    ["generate", "--prompt", "x", "--multi-clip"],
+    ["generate", "--prompt", "x", "--quality", "540p"],
+    ["from-image", "--img-id", "1", "--negative-prompt", "x"],
+    ["from-image", "--img-id", "1", "--prompt", "😀" * 20001],
+    ["fusion", "--img-id", "1"],
+    ["fusion", "--prompt", "x", "--img-id", "1", "--duration", "0"],
+    ["fusion", "--audio-ref", '{"audio_media_id":1}', "--aspect-ratio", "auto"],
+    ["fusion", "--audio-ref", '{"audio_media_id":true}'],
+    ["fusion", "--audio-ref", '{"audio_media_id":1}', "--model", "v6", "--prompt", "x"],
+    ["fusion", "--prompt", "x", "--image-ref", '{"img_id":1,"ref_name":"x"}',
+     "--audio-ref", '{"audio_media_id":1,"ref_name":"x"}'],
+    ["f2v", "--first-frame-img", "1", "--last-frame-img", "2", "--prompt", "x", "--model", "v7"],
+    ["extend", "--source-video-id", "1", "--prompt", "x", "--model", "v7"],
+])
+def test_invalid_v7_combination_never_submitted(invoke, args):
+    result, requests = invoke(["--json", "video", *args])
+    assert result.exit_code == 2 and not requests
+    assert body(result)["submission_state"] == "not_submitted"
+
+
+def test_showcase_catalog_only_uses_available_commands():
+    refs = Path(__file__).resolve().parents[1] / "skills" / "pixverse-api" / "references"
+    cases = json.loads((refs / "showcase.json").read_text())["cases"]
+    guide = (refs / "showcase.md").read_text()
+    assert len(cases) == 12
+    for case in cases:
+        assert case["mcp"] in SCHEMAS
+        assert case["cli"].replace(" ", "_").replace("-", "_") == case["mcp"]
+        assert f"## {case['id']} " in guide
+
+
+@pytest.mark.parametrize("command", [
+    "video restyle", "video restyle-list", "video mask", "video modify",
+    "video swap", "video multi-transition", "agent ecommerce-native", "agent ecommerce-template",
+])
+def test_retired_commands_are_unavailable(command, invoke):
+    result, requests = invoke([*command.split(), "--help"])
+    assert result.exit_code == 2 and not requests
+
+
+def test_fusion_preserves_all_reference_types(invoke):
+    result, requests = invoke([
+        "video", "fusion", "--prompt", "@dancer follows @motion to @beat",
+        "--image-ref", '{"img_id":1,"ref_name":"dancer"}',
+        "--video-ref", '{"video_media_id":2,"ref_name":"motion"}',
+        "--audio-ref", '{"audio_media_id":3,"ref_name":"beat"}',
+        "--aspect-ratio", "auto", "--no-audio",
+    ])
+    assert result.exit_code == 0 and len(requests) == 1
+    payload = json.loads(requests[0].content)
+    assert payload["image_references"] == [{"img_id": 1, "ref_name": "dancer"}]
+    assert payload["video_references"] == [{"video_media_id": 2, "ref_name": "motion"}]
+    assert payload["audio_references"] == [{"audio_media_id": 3, "ref_name": "beat"}]
+    assert "reference_mode" not in payload and payload["generate_audio_switch"] is False
+
+
+@pytest.mark.parametrize("extra", [
+    ["--quality", "540p"], ["--quality", "360p"], ["--duration", "1"],
+    ["--duration", "2"], ["--negative-prompt", "private"], ["--multi-clip"],
+])
+def test_v7_legacy_migration_requires_explicit_choice(invoke, extra):
+    args = ["--json", "video", "generate", "--prompt", "x", *extra]
+    result, requests = invoke(args)
+    assert result.exit_code == 2 and not requests
+    assert "--model v6" in body(result)["error"]["message"]
+    assert "private" not in result.stderr
+    result, requests = invoke([*args, "--model", "v6"])
+    assert result.exit_code == 0 and len(requests) == 1
+    assert json.loads(requests[0].content)["model"] == "v6"
+
+
+@pytest.mark.parametrize("model,expected", [
+    (" v7 ", ["480p", "720p", "1080p", "2k"]),
+    ("v6", ["360p", "540p", "720p", "1080p"]),
+])
+def test_quality_error_uses_selected_model(invoke, model, expected):
+    result, requests = invoke(["--json", "video", "generate", "--prompt", "x",
+                               "--quality", "2160p", "--model", model])
+    assert result.exit_code == 2 and not requests
+    assert body(result)["error"]["allowed_values"] == expected
+
+
+@pytest.mark.parametrize("args", [
+    ["generate", "--prompt", "x"], ["from-image", "--img-id", "1"],
+    ["fusion", "--img-id", "1", "--prompt", "x"],
+    ["f2v", "--first-frame-img", "1", "--last-frame-img", "2", "--prompt", "x"],
+])
+def test_watermark_only_in_china(invoke, args):
+    command = ["--json", "video", *args, "--ai-watermark", "ai_gen"]
+    result, requests = invoke(command, region="cn")
+    assert result.exit_code == 0 and len(requests) == 1
+    assert json.loads(requests[0].content)["ai_watermark"] == "ai_gen"
+    result, requests = invoke(command, region="global")
+    assert result.exit_code == 2 and not requests
+    assert body(result)["error"]["fields"] == ["ai_watermark"]
+
+
+def test_v7_trim_and_omni_migration(invoke):
+    args = ["--json", "video", "fusion", "--img-id", "1", "--prompt", " 😀" + "x" * 19999 + " "]
+    result, requests = invoke([*args, "--model", " v7 "])
+    assert result.exit_code == 0 and len(requests) == 1
+    data = json.loads(requests[0].content)
+    assert data["model"] == "v7" and data["duration"] == 5
+    assert data["prompt"] == "😀" + "x" * 19999
+    for extra in (["--reference-mode", "omni"], ["--duration", "0"]):
+        result, requests = invoke(["--json", "video", "fusion", "--prompt", "x",
+                                   "--video-ref", '{"video_media_id":2}', *extra])
+        assert result.exit_code == 2 and not requests
+        assert "--model v6" in body(result)["error"]["message"]
+
+
+@pytest.mark.parametrize("model", [[], ["--model", "v6"]])
+def test_access_denied_retains_upstream_error_without_retry(invoke, model):
+    response = {"ErrCode": 4001, "Error": {"Type": "FEATURE_ACCESS_DENIED", "Message": "denied"}}
+    result, requests = invoke(["--json", "video", "generate", "--prompt", "x", *model], response)
+    assert result.exit_code == 1 and len(requests) == 1
+    detail = body(result)["error"]
+    assert detail["submission_state"] == "rejected" and detail["response"] == response
+    assert ("--model v6" in detail.get("hint", "")) == (not model)

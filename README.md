@@ -1,21 +1,28 @@
-# PixVerse Enterprise
+# PixVerse API CLI / MCP
 
 English | [简体中文](README.zh-CN.md)
 
-Create and edit videos with PixVerse through a command-line client, remote MCP, and a shared skill for AI assistants.
+**PixVerse V7** turns a prompt, a single image, or a mix of images, video and audio into a shot. Direct it from your terminal with the CLI or from an AI assistant over MCP. Both use the same `pixverse-api` skill.
 
-## Make videos with an AI agent (OpenCode example)
+https://github.com/user-attachments/assets/defa4254-485b-497d-b55a-5117644019fc
 
-https://github.com/user-attachments/assets/3c4c28e3-a026-4cbd-ba4a-ad8a508bfd25
+Watch three ways to direct a shot with PixVerse V7 in 100 seconds. The demo pairs simulated agent conversations with three Playground clips.
 
-## Overview
+[Try the CLI](#cli-quick-start) · [Connect MCP](#mcp-quick-start) · [Explore 12 examples](skills/pixverse-api/references/showcase.md) · [Upgrade from 0.8.0](docs/installation.md#upgrade-to-090)
 
-- Generate videos from text, images, first/last frames, or multiple references.
-- Edit videos, add sound effects, improve resolution, and create speaking characters.
-- Use templates, ecommerce ads, music videos, and custom voices.
-- Upload assets, check credits and usage, and query tasks.
+## What's new in 0.9.0
 
-Availability and supported parameters depend on the API and your account.
+| Start with | CLI | MCP | Default model |
+|---|---|---|---|
+| Text | `video generate` | `video_generate` | V7 |
+| One image | `video from-image` | `video_from_image` | V7 |
+| Multiple references | `video fusion` | `video_fusion` | V7 |
+| First and last frames | `video f2v` | `video_f2v` | V6 |
+| An existing clip to extend | `video extend` | `video_extend` | V6 |
+
+**Check V7 access before upgrading.** If your account receives `FEATURE_ACCESS_DENIED` for V7, the request stops. To keep a V6 workflow, including negative prompts or multi-clip generation, explicitly set `--model v6` in the CLI or `"model": "v6"` in MCP. See the [upgrade notes](docs/installation.md#upgrade-to-090) for retired commands and how to refresh the shared skill.
+
+You can also expand or upscale a shot, add sound, match motion, sync speech, and create avatars or music videos. See the [CLI guide](docs/cli.md) and [MCP guide](docs/mcp.md) for templates, voices, uploads, credits and task status.
 
 ## Install with an AI assistant
 
@@ -48,7 +55,16 @@ pixverse-api --json account balance
 
 The CLI uses the production API at `https://app-api.pixverse.ai` by default. Keep keys out of chat and source control.
 
-See the [CLI guide](docs/cli.md) for commands, parameters, and task results.
+### Generate your first V7 shot
+
+With V7 access, this command submits **one paid request** for a three-second clip. Leaving out `--model` selects V7.
+
+```bash
+pixverse-api --json video generate --quality 480p --duration 3 \
+  --prompt "A red canoe glides across a mountain lake at dawn. The camera follows the ripples."
+```
+
+Check the returned `video_id` with `pixverse-api --json video get --id <video_id>`. Reuse that ID while the task is running. See the [CLI guide](docs/cli.md) for image uploads, Fusion and task results.
 
 ## MCP quick start
 

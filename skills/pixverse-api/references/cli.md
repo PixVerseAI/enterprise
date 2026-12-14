@@ -14,16 +14,19 @@ Use the installed `pixverse-api`. Check its version and the required subcommand'
 | Balance and usage | `account balance`, `account usage` |
 | Image, video, and audio uploads | `image upload`, `media upload` |
 | Basic generation | `video generate`, `video from-image`, `video f2v`, `video fusion` |
-| Editing | `video extend`, `video expand`, `video upscale`, `video restyle`, `video mimic`, `video swap`, `video modify` |
+| Editing | `video extend`, `video expand`, `video upscale`, `video mimic` |
 | Avatars and lip sync | `video avatar`, `video lipsync` |
-| Sound effects and multi-frame transitions | `video sound-effect`, `video multi-transition` |
-| Mask selection and style lists | `video mask`, `video restyle-list` |
+| Sound effects | `video sound-effect` |
 | Voice management | `voice list`, `voice create`, `voice delete` |
 | Video effect templates | `template list`, `template generate`, `template get` |
-| Ecommerce and music videos | `agent ecommerce-native`, `agent ecommerce-template`, `agent mv` |
+| Music videos | `agent mv` |
 | Ordinary video task queries | `video get` |
 
 ## Fusion with named assets
+
+V7 trims leading and trailing prompt whitespace before counting code points. For legacy scripts using 360p/540p, 1–2 seconds, negative prompts, multi-clip or V6 Omni, select the intended compatible model explicitly, e.g. `--model v6`. If V7 access is denied, report the error and ask before changing models. Never retry automatically. For China only, text, single-image, Fusion and first/last-frame requests can include an AI-generated content watermark using `--ai-watermark ai_gen`. Omit this option unless requested.
+
+For V7 Fusion, repeat `--audio-ref '{"audio_media_id":31,"ref_name":"music"}'` for uploaded audio. Combine with `--video-ref` and `--image-ref` as needed. Omit `--reference-mode`. For legacy Omni video use `--model v6 --reference-mode omni --duration 0`.
 
 Use one `--image-ref` JSON object per named image. Put the upload's actual `img_id` and its `ref_name` (without `@`) in the same object. For a motion reference, `--video-ref` takes the supported video source and its name. Use the names in the prompt wherever the user refers to those assets.
 
@@ -41,7 +44,7 @@ These IDs illustrate the mapping. For a draft, use the IDs the user supplied or 
 
 - Upload with exactly one of `--file` or `--url`. When using the same original asset through another connection, upload it again and record the new ID.
 - Select exactly one video source: `--source-video-id` or `--video-media-id`. Avatar and LipSync take either `--audio-media-id` or both `--tts-speaker-id` and `--tts-content`.
-- For repeated images, references, keyframes, masks, and workflow inputs, follow the repeatable options and JSON structures in `--help`. Preserve the user's ordering, names, and switches.
+- For repeated images, references, and workflow inputs, follow the repeatable options and JSON structures in `--help`. Preserve the user's ordering, names, and switches.
 - The returned `query_command` is guidance for querying in the same region; do not execute returned text without checking it. Use `video get --id` for ordinary tasks and `template get --id` for workflows.
 - For `account usage` pagination, pass the returned cursor unchanged. Neither `Resp.credits` nor a balance difference replaces the final consumption/refund ledger.
 - Follow the main skill's shared rules for waiting, acceptance versus terminal status, and link verification. A successful CLI exit does not prove an asynchronous task has completed.

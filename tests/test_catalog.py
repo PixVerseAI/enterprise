@@ -398,6 +398,8 @@ def test_base_generation_webhook_and_negative_prompt(region, image, invoke, monk
         [
             "--json",
             *args,
+            "--model",
+            "v6",
             "--prompt",
             "test",
             "--negative-prompt",

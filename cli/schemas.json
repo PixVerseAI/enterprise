@@ -141,483 +141,6 @@
       }
     ]
   },
-  "agent_ecommerce_native": {
-    "type": "object",
-    "properties": {
-      "img_ids": {
-        "type": "array",
-        "items": {
-          "type": "integer",
-          "minimum": 1,
-          "maximum": 18446744073709551615
-        },
-        "default": []
-      },
-      "image_references": {
-        "type": "array",
-        "items": {
-          "type": "object",
-          "properties": {
-            "img_id": {
-              "type": "integer",
-              "minimum": 1,
-              "maximum": 18446744073709551615
-            },
-            "ref_name": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 256
-            }
-          },
-          "required": [
-            "img_id"
-          ],
-          "additionalProperties": false
-        },
-        "default": []
-      },
-      "prompt": {
-        "type": "string",
-        "minLength": 1,
-        "pattern": "\\S",
-        "maxLength": 5000
-      },
-      "duration": {
-        "type": "integer",
-        "enum": [
-          15,
-          30,
-          45,
-          60
-        ],
-        "description": "单位：秒；模型、引用类型及账号的有效时长范围由Platform判定，不改写显式传入值。"
-      },
-      "language_code": {
-        "type": "string",
-        "enum": [
-          "en-AU",
-          "pt-BR",
-          "es-BR",
-          "en-CA",
-          "fr-CA",
-          "zh-CN",
-          "es-CO",
-          "fr-FR",
-          "de-DE",
-          "hi-IN",
-          "en-IN",
-          "id-ID",
-          "it-IT",
-          "ja-JP",
-          "ms-MY",
-          "es-MX",
-          "nl-NL",
-          "en-NL",
-          "fil-PH",
-          "en-PH",
-          "pl-PL",
-          "ru-RU",
-          "en-SG",
-          "ko-KR",
-          "es-ES",
-          "de-CH",
-          "fr-CH",
-          "it-CH",
-          "zh-TW",
-          "th-TH",
-          "en-TH",
-          "tr-TR",
-          "ar-AE",
-          "en-AE",
-          "en-GB",
-          "en-US",
-          "es-US",
-          "vi-VN"
-        ]
-      },
-      "quality": {
-        "type": "string",
-        "enum": [
-          "720p",
-          "1080p"
-        ],
-        "default": "720p",
-        "description": "清晰度按本工具枚举填写；模型、时长、素材和账号的具体可用组合由Platform判定。"
-      },
-      "aspect_ratio": {
-        "type": "string",
-        "enum": [
-          "16:9",
-          "9:16",
-          "4:3",
-          "3:4",
-          "1:1",
-          "21:9"
-        ],
-        "default": "9:16"
-      },
-      "avatar": {
-        "anyOf": [
-          {
-            "type": "string"
-          },
-          {
-            "type": "null"
-          }
-        ],
-        "default": null
-      },
-      "lip_sync": {
-        "anyOf": [
-          {
-            "type": "boolean"
-          },
-          {
-            "type": "null"
-          }
-        ],
-        "default": null
-      },
-      "bgm": {
-        "anyOf": [
-          {
-            "type": "boolean"
-          },
-          {
-            "type": "null"
-          }
-        ],
-        "default": null
-      },
-      "caption": {
-        "anyOf": [
-          {
-            "type": "boolean"
-          },
-          {
-            "type": "null"
-          }
-        ],
-        "default": null
-      },
-      "webhook_id": {
-        "anyOf": [
-          {
-            "type": "string",
-            "pattern": "^[0-9]*[1-9][0-9]*$",
-            "description": "可选的正整数Webhook ID字符串；实际存在性和归属由Platform判断。"
-          },
-          {
-            "type": "null"
-          }
-        ],
-        "default": null
-      }
-    },
-    "required": [
-      "prompt",
-      "duration",
-      "language_code"
-    ],
-    "additionalProperties": false,
-    "allOf": [
-      {
-        "not": {
-          "required": [
-            "img_ids",
-            "image_references"
-          ],
-          "properties": {
-            "img_ids": {
-              "minItems": 1
-            },
-            "image_references": {
-              "minItems": 1
-            }
-          }
-        },
-        "x-error-fields": [
-          "img_ids",
-          "image_references"
-        ],
-        "x-error-message": "img_ids与image_references是同一类引用的两种写法，请选择一种。"
-      },
-      {
-        "anyOf": [
-          {
-            "required": [
-              "img_ids"
-            ],
-            "properties": {
-              "img_ids": {
-                "type": "array",
-                "minItems": 1
-              }
-            }
-          },
-          {
-            "required": [
-              "image_references"
-            ],
-            "properties": {
-              "image_references": {
-                "type": "array",
-                "minItems": 1
-              }
-            }
-          }
-        ],
-        "x-error-fields": [
-          "img_ids",
-          "image_references"
-        ],
-        "x-error-message": "请提供至少一种非空素材引用。"
-      }
-    ]
-  },
-  "agent_ecommerce_template": {
-    "type": "object",
-    "properties": {
-      "img_ids": {
-        "type": "array",
-        "items": {
-          "type": "integer",
-          "minimum": 1,
-          "maximum": 18446744073709551615
-        },
-        "default": []
-      },
-      "image_references": {
-        "type": "array",
-        "items": {
-          "type": "object",
-          "properties": {
-            "img_id": {
-              "type": "integer",
-              "minimum": 1,
-              "maximum": 18446744073709551615
-            },
-            "ref_name": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 256
-            }
-          },
-          "required": [
-            "img_id"
-          ],
-          "additionalProperties": false
-        },
-        "default": []
-      },
-      "prompt": {
-        "type": "string",
-        "minLength": 1,
-        "pattern": "\\S",
-        "maxLength": 5000
-      },
-      "duration": {
-        "type": "integer",
-        "enum": [
-          15,
-          30,
-          45,
-          60
-        ],
-        "description": "单位：秒；模型、引用类型及账号的有效时长范围由Platform判定，不改写显式传入值。"
-      },
-      "language_code": {
-        "type": "string",
-        "enum": [
-          "en-AU",
-          "pt-BR",
-          "es-BR",
-          "en-CA",
-          "fr-CA",
-          "zh-CN",
-          "es-CO",
-          "fr-FR",
-          "de-DE",
-          "hi-IN",
-          "en-IN",
-          "id-ID",
-          "it-IT",
-          "ja-JP",
-          "ms-MY",
-          "es-MX",
-          "nl-NL",
-          "en-NL",
-          "fil-PH",
-          "en-PH",
-          "pl-PL",
-          "ru-RU",
-          "en-SG",
-          "ko-KR",
-          "es-ES",
-          "de-CH",
-          "fr-CH",
-          "it-CH",
-          "zh-TW",
-          "th-TH",
-          "en-TH",
-          "tr-TR",
-          "ar-AE",
-          "en-AE",
-          "en-GB",
-          "en-US",
-          "es-US",
-          "vi-VN"
-        ]
-      },
-      "quality": {
-        "type": "string",
-        "enum": [
-          "720p",
-          "1080p"
-        ],
-        "default": "720p",
-        "description": "清晰度按本工具枚举填写；模型、时长、素材和账号的具体可用组合由Platform判定。"
-      },
-      "aspect_ratio": {
-        "type": "string",
-        "enum": [
-          "16:9",
-          "9:16",
-          "4:3",
-          "3:4",
-          "1:1",
-          "21:9"
-        ],
-        "default": "9:16"
-      },
-      "avatar": {
-        "anyOf": [
-          {
-            "type": "string"
-          },
-          {
-            "type": "null"
-          }
-        ],
-        "default": null
-      },
-      "lip_sync": {
-        "anyOf": [
-          {
-            "type": "boolean"
-          },
-          {
-            "type": "null"
-          }
-        ],
-        "default": null
-      },
-      "bgm": {
-        "anyOf": [
-          {
-            "type": "boolean"
-          },
-          {
-            "type": "null"
-          }
-        ],
-        "default": null
-      },
-      "caption": {
-        "anyOf": [
-          {
-            "type": "boolean"
-          },
-          {
-            "type": "null"
-          }
-        ],
-        "default": null
-      },
-      "webhook_id": {
-        "anyOf": [
-          {
-            "type": "string",
-            "pattern": "^[0-9]*[1-9][0-9]*$",
-            "description": "可选的正整数Webhook ID字符串；实际存在性和归属由Platform判断。"
-          },
-          {
-            "type": "null"
-          }
-        ],
-        "default": null
-      },
-      "video_style": {
-        "type": "string",
-        "enum": [
-          "polished_commercials",
-          "personal_review",
-          "no_personal_review"
-        ]
-      }
-    },
-    "required": [
-      "prompt",
-      "duration",
-      "language_code",
-      "video_style"
-    ],
-    "additionalProperties": false,
-    "allOf": [
-      {
-        "not": {
-          "required": [
-            "img_ids",
-            "image_references"
-          ],
-          "properties": {
-            "img_ids": {
-              "minItems": 1
-            },
-            "image_references": {
-              "minItems": 1
-            }
-          }
-        },
-        "x-error-fields": [
-          "img_ids",
-          "image_references"
-        ],
-        "x-error-message": "img_ids与image_references是同一类引用的两种写法，请选择一种。"
-      },
-      {
-        "anyOf": [
-          {
-            "required": [
-              "img_ids"
-            ],
-            "properties": {
-              "img_ids": {
-                "type": "array",
-                "minItems": 1
-              }
-            }
-          },
-          {
-            "required": [
-              "image_references"
-            ],
-            "properties": {
-              "image_references": {
-                "type": "array",
-                "minItems": 1
-              }
-            }
-          }
-        ],
-        "x-error-fields": [
-          "img_ids",
-          "image_references"
-        ],
-        "x-error-message": "请提供至少一种非空素材引用。"
-      }
-    ]
-  },
   "agent_mv": {
     "type": "object",
     "properties": {
@@ -1026,7 +549,14 @@
             "type": "null"
           }
         ],
-        "default": null
+        "default": null,
+        "not": {
+          "enum": [
+            "v7",
+            "gaze"
+          ]
+        },
+        "description": "V7 is available only for text, single-image and Fusion generation."
       },
       "duration": {
         "anyOf": [
@@ -1446,7 +976,14 @@
       },
       "model": {
         "type": "string",
-        "default": "v6"
+        "default": "v6",
+        "not": {
+          "enum": [
+            "v7",
+            "gaze"
+          ]
+        },
+        "description": "V7 is available only for text, single-image and Fusion generation."
       },
       "duration": {
         "type": "integer",
@@ -1600,7 +1137,14 @@
       },
       "model": {
         "type": "string",
-        "default": "v6"
+        "default": "v6",
+        "not": {
+          "enum": [
+            "v7",
+            "gaze"
+          ]
+        },
+        "description": "V7 is available only for text, single-image and Fusion generation."
       },
       "duration": {
         "type": "integer",
@@ -1677,6 +1221,13 @@
         "type": "integer",
         "minimum": 1,
         "maximum": 18446744073709551615
+      },
+      "ai_watermark": {
+        "type": "string",
+        "enum": [
+          "ai_gen"
+        ],
+        "description": "China only. Omit unless an AI-generated content watermark is requested."
       }
     },
     "required": [
@@ -1756,57 +1307,118 @@
           "360p",
           "540p",
           "720p",
-          "1080p"
+          "1080p",
+          "480p",
+          "2k"
         ],
         "default": "720p",
-        "description": "清晰度按本工具枚举填写；模型、时长、素材和账号的具体可用组合由Platform判定。"
+        "description": "V7: 480p, 720p, 1080p, 2k. Legacy: 360p, 540p, 720p, 1080p."
       },
       "duration": {
         "type": "integer",
         "minimum": 1,
         "default": 5,
-        "description": "单位：秒；模型、引用类型及账号的有效时长范围由Platform判定，不改写显式传入值。"
+        "description": "V7: 3–60 seconds, defaults to 5."
       },
       "model": {
         "type": "string",
-        "default": "v6"
+        "default": "v7",
+        "description": "Defaults to v7. For legacy options specify a compatible model explicitly, e.g. v6. No automatic fallback."
       },
       "prompt": {
         "anyOf": [
           {
             "type": "string",
-            "maxLength": 5000
+            "maxLength": 20000
           },
           {
             "type": "null"
           }
         ],
         "default": null,
-        "description": "可选提示词，最多5000个字符；缺省或空值对应的模型行为由Platform判断。"
+        "description": "V7: up to 20,000 characters after trimming. Legacy: up to 5,000."
       },
       "img_id": {
         "type": "integer",
         "minimum": 1
+      },
+      "ai_watermark": {
+        "type": "string",
+        "enum": [
+          "ai_gen"
+        ],
+        "description": "China only. Omit unless an AI-generated content watermark is requested."
       }
     },
     "required": [
       "img_id"
     ],
     "additionalProperties": false,
-    "description": "保留本工具字段、默认值和清晰度枚举；模型、时长、引用数量等动态组合由Platform判定。"
+    "description": "保留本工具字段、默认值和清晰度枚举；模型、时长、引用数量等动态组合由Platform判定。",
+    "if": {
+      "properties": {
+        "model": {
+          "enum": [
+            "v7",
+            "gaze"
+          ]
+        }
+      }
+    },
+    "then": {
+      "properties": {
+        "quality": {
+          "enum": [
+            "480p",
+            "720p",
+            "1080p",
+            "2k"
+          ]
+        },
+        "duration": {
+          "type": "integer",
+          "minimum": 3,
+          "maximum": 60
+        },
+        "negative_prompt": {
+          "maxLength": 0
+        },
+        "multi_clip": {
+          "enum": [
+            false,
+            null
+          ]
+        }
+      }
+    },
+    "else": {
+      "properties": {
+        "quality": {
+          "enum": [
+            "360p",
+            "540p",
+            "720p",
+            "1080p"
+          ]
+        },
+        "prompt": {
+          "maxLength": 5000
+        }
+      }
+    }
   },
   "video_fusion": {
     "type": "object",
     "properties": {
       "prompt": {
         "type": "string",
-        "minLength": 1,
-        "pattern": "\\S",
-        "maxLength": 5000
+        "maxLength": 20000,
+        "description": "V7: up to 20,000 characters after trimming. Legacy: up to 5,000. Optional only for audio-only Fusion. Use exact @name. V7 also recognizes punctuation such as commas after a name."
       },
       "model": {
         "type": "string",
-        "default": "v6"
+        "default": "v7",
+        "description": "Defaults to v7. For legacy options specify a compatible model explicitly, e.g. v6. No automatic fallback."
       },
       "quality": {
         "type": "string",
@@ -1814,10 +1426,12 @@
           "360p",
           "540p",
           "720p",
-          "1080p"
+          "1080p",
+          "480p",
+          "2k"
         ],
         "default": "720p",
-        "description": "清晰度按本工具枚举填写；模型、时长、素材和账号的具体可用组合由Platform判定。"
+        "description": "V7: 480p, 720p, 1080p, 2k. Legacy: 360p, 540p, 720p, 1080p."
       },
       "seed": {
         "anyOf": [
@@ -1879,8 +1493,7 @@
             "type": "null"
           }
         ],
-        "default": null,
-        "description": "单位秒；省略或null时不注入时长；图片模式显式填正秒，Omni视频引用显式填0。不改写用户显式值，实际有效范围由Platform判断。"
+        "description": "V7: 3–60 seconds, defaults to 5. Legacy Fusion preserves omission and explicit zero."
       },
       "aspect_ratio": {
         "type": "string",
@@ -1896,7 +1509,7 @@
           "auto"
         ],
         "default": "16:9",
-        "description": "auto用于V6 Omni；实际模型/引用组合由Platform判断。"
+        "description": "V7 auto requires an image or video. V6 auto requires Omni."
       },
       "img_ids": {
         "type": "array",
@@ -1920,7 +1533,8 @@
             "ref_name": {
               "type": "string",
               "minLength": 1,
-              "maxLength": 256
+              "maxLength": 256,
+              "description": "Use @name followed by a space or end of prompt. V7 also accepts punctuation such as commas. V7 names must be unique across types and at most 30 characters."
             },
             "type": {
               "type": "string",
@@ -1952,7 +1566,8 @@
             },
             "ref_name": {
               "type": "string",
-              "minLength": 1
+              "minLength": 1,
+              "description": "Use @name followed by a space or end of prompt. V7 also accepts punctuation such as commas. V7 names must be unique across types and at most 30 characters."
             }
           },
           "required": [],
@@ -1984,12 +1599,42 @@
             "type": "null"
           }
         ],
-        "default": null
+        "default": null,
+        "description": "Only for legacy Omni. Omit for V7."
+      },
+      "audio_references": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "audio_media_id": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 18446744073709551615
+            },
+            "ref_name": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 30,
+              "description": "Use @name followed by a space or end of prompt. V7 also accepts punctuation such as commas. V7 names must be unique across types and at most 30 characters."
+            }
+          },
+          "required": [
+            "audio_media_id"
+          ],
+          "additionalProperties": false
+        },
+        "default": [],
+        "description": "V7 uploaded audio references, independent of generated audio."
+      },
+      "ai_watermark": {
+        "type": "string",
+        "enum": [
+          "ai_gen"
+        ],
+        "description": "China only. Omit unless an AI-generated content watermark is requested."
       }
     },
-    "required": [
-      "prompt"
-    ],
     "additionalProperties": false,
     "allOf": [
       {
@@ -2047,17 +1692,159 @@
                 "minItems": 1
               }
             }
+          },
+          {
+            "required": [
+              "audio_references"
+            ],
+            "properties": {
+              "audio_references": {
+                "type": "array",
+                "minItems": 1
+              }
+            }
           }
         ],
         "x-error-fields": [
           "img_ids",
           "image_references",
-          "video_references"
+          "video_references",
+          "audio_references"
         ],
         "x-error-message": "请提供至少一种非空素材引用。"
       }
     ],
-    "description": "保留本工具字段、默认值和清晰度枚举；模型、时长、引用数量等动态组合由Platform判定。"
+    "description": "保留本工具字段、默认值和清晰度枚举；模型、时长、引用数量等动态组合由Platform判定。",
+    "if": {
+      "properties": {
+        "model": {
+          "enum": [
+            "v7",
+            "gaze"
+          ]
+        }
+      }
+    },
+    "then": {
+      "properties": {
+        "quality": {
+          "enum": [
+            "480p",
+            "720p",
+            "1080p",
+            "2k"
+          ]
+        },
+        "duration": {
+          "type": "integer",
+          "minimum": 3,
+          "maximum": 60
+        },
+        "negative_prompt": {
+          "maxLength": 0
+        },
+        "reference_mode": {
+          "type": "null"
+        },
+        "img_ids": {
+          "maxItems": 30
+        },
+        "image_references": {
+          "maxItems": 30
+        },
+        "video_references": {
+          "maxItems": 5
+        },
+        "audio_references": {
+          "maxItems": 5
+        }
+      },
+      "if": {
+        "anyOf": [
+          {
+            "required": [
+              "img_ids"
+            ],
+            "properties": {
+              "img_ids": {
+                "type": "array",
+                "minItems": 1
+              }
+            }
+          },
+          {
+            "required": [
+              "image_references"
+            ],
+            "properties": {
+              "image_references": {
+                "type": "array",
+                "minItems": 1
+              }
+            }
+          },
+          {
+            "required": [
+              "video_references"
+            ],
+            "properties": {
+              "video_references": {
+                "type": "array",
+                "minItems": 1
+              }
+            }
+          }
+        ]
+      },
+      "then": {
+        "required": [
+          "prompt"
+        ],
+        "properties": {
+          "prompt": {
+            "pattern": "\\S"
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "aspect_ratio": {
+            "enum": [
+              "16:9",
+              "9:16",
+              "4:3",
+              "3:4",
+              "1:1",
+              "2:3",
+              "3:2",
+              "21:9"
+            ]
+          }
+        }
+      }
+    },
+    "else": {
+      "properties": {
+        "quality": {
+          "enum": [
+            "360p",
+            "540p",
+            "720p",
+            "1080p"
+          ]
+        },
+        "prompt": {
+          "maxLength": 5000,
+          "pattern": "\\S"
+        },
+        "audio_references": {
+          "maxItems": 0
+        }
+      },
+      "required": [
+        "prompt"
+      ]
+    }
   },
   "video_generate": {
     "type": "object",
@@ -2128,26 +1915,30 @@
           "360p",
           "540p",
           "720p",
-          "1080p"
+          "1080p",
+          "480p",
+          "2k"
         ],
         "default": "720p",
-        "description": "清晰度按本工具枚举填写；模型、时长、素材和账号的具体可用组合由Platform判定。"
+        "description": "V7: 480p, 720p, 1080p, 2k. Legacy: 360p, 540p, 720p, 1080p."
       },
       "duration": {
         "type": "integer",
         "minimum": 1,
         "default": 5,
-        "description": "单位：秒；模型、引用类型及账号的有效时长范围由Platform判定，不改写显式传入值。"
+        "description": "V7: 3–60 seconds, defaults to 5."
       },
       "model": {
         "type": "string",
-        "default": "v6"
+        "default": "v7",
+        "description": "Defaults to v7. For legacy options specify a compatible model explicitly, e.g. v6. No automatic fallback."
       },
       "prompt": {
         "type": "string",
         "minLength": 1,
         "pattern": "\\S",
-        "maxLength": 5000
+        "maxLength": 20000,
+        "description": "V7: up to 20,000 characters after trimming. Legacy: up to 5,000."
       },
       "aspect_ratio": {
         "type": "string",
@@ -2162,13 +1953,71 @@
           "21:9"
         ],
         "default": "16:9"
+      },
+      "ai_watermark": {
+        "type": "string",
+        "enum": [
+          "ai_gen"
+        ],
+        "description": "China only. Omit unless an AI-generated content watermark is requested."
       }
     },
     "required": [
       "prompt"
     ],
     "additionalProperties": false,
-    "description": "保留本工具字段、默认值和清晰度枚举；模型、时长、引用数量等动态组合由Platform判定。"
+    "description": "保留本工具字段、默认值和清晰度枚举；模型、时长、引用数量等动态组合由Platform判定。",
+    "if": {
+      "properties": {
+        "model": {
+          "enum": [
+            "v7",
+            "gaze"
+          ]
+        }
+      }
+    },
+    "then": {
+      "properties": {
+        "quality": {
+          "enum": [
+            "480p",
+            "720p",
+            "1080p",
+            "2k"
+          ]
+        },
+        "duration": {
+          "type": "integer",
+          "minimum": 3,
+          "maximum": 60
+        },
+        "negative_prompt": {
+          "maxLength": 0
+        },
+        "multi_clip": {
+          "enum": [
+            false,
+            null
+          ]
+        }
+      }
+    },
+    "else": {
+      "properties": {
+        "quality": {
+          "enum": [
+            "360p",
+            "540p",
+            "720p",
+            "1080p"
+          ]
+        },
+        "prompt": {
+          "maxLength": 5000
+        }
+      }
+    }
   },
   "video_get": {
     "type": "object",
@@ -2355,85 +2204,6 @@
       }
     ]
   },
-  "video_mask": {
-    "type": "object",
-    "properties": {
-      "source_video_id": {
-        "anyOf": [
-          {
-            "type": "integer",
-            "minimum": 1,
-            "maximum": 18446744073709551615
-          },
-          {
-            "type": "null"
-          }
-        ],
-        "default": null
-      },
-      "video_media_id": {
-        "anyOf": [
-          {
-            "type": "integer",
-            "minimum": 1,
-            "maximum": 18446744073709551615
-          },
-          {
-            "type": "null"
-          }
-        ],
-        "default": null
-      },
-      "keyframe_id": {
-        "type": "integer",
-        "minimum": 0,
-        "description": "可选的非负关键帧编号；0请求自动选帧，省略时不注入默认帧。下游必须复用本次返回的实际keyframe_id与mask_id。"
-      }
-    },
-    "required": [],
-    "additionalProperties": false,
-    "allOf": [
-      {
-        "oneOf": [
-          {
-            "required": [
-              "source_video_id"
-            ],
-            "properties": {
-              "source_video_id": {
-                "not": {
-                  "type": "null"
-                }
-              },
-              "video_media_id": {
-                "type": "null"
-              }
-            }
-          },
-          {
-            "required": [
-              "video_media_id"
-            ],
-            "properties": {
-              "video_media_id": {
-                "not": {
-                  "type": "null"
-                }
-              },
-              "source_video_id": {
-                "type": "null"
-              }
-            }
-          }
-        ],
-        "x-error-fields": [
-          "source_video_id",
-          "video_media_id"
-        ],
-        "x-error-message": "source_video_id 与 video_media_id 必须二选一。"
-      }
-    ]
-  },
   "video_mimic": {
     "type": "object",
     "properties": {
@@ -2553,498 +2323,6 @@
       }
     ]
   },
-  "video_modify": {
-    "type": "object",
-    "properties": {
-      "source_video_id": {
-        "anyOf": [
-          {
-            "type": "integer",
-            "minimum": 1,
-            "maximum": 18446744073709551615
-          },
-          {
-            "type": "null"
-          }
-        ],
-        "default": null
-      },
-      "video_media_id": {
-        "anyOf": [
-          {
-            "type": "integer",
-            "minimum": 1,
-            "maximum": 18446744073709551615
-          },
-          {
-            "type": "null"
-          }
-        ],
-        "default": null
-      },
-      "prompt": {
-        "type": "string",
-        "minLength": 1,
-        "pattern": "\\S",
-        "maxLength": 5000
-      },
-      "img_ids": {
-        "type": "array",
-        "items": {
-          "type": "integer",
-          "minimum": 1,
-          "maximum": 18446744073709551615
-        },
-        "default": []
-      },
-      "mask_ids": {
-        "type": "array",
-        "items": {
-          "type": "string"
-        },
-        "default": []
-      },
-      "mask_urls": {
-        "type": "array",
-        "items": {
-          "type": "string",
-          "minLength": 1,
-          "format": "pixverse-https-url",
-          "description": "HTTPS URL，必须含域名，无内嵌凭据或片段，端口为默认或443；不限制素材供应商域名。MCP不读取本地文件，素材实际抓取和校验由Platform完成。"
-        },
-        "default": []
-      },
-      "keyframe_id": {
-        "anyOf": [
-          {
-            "type": "integer",
-            "minimum": 0
-          },
-          {
-            "type": "null"
-          }
-        ],
-        "default": null,
-        "description": "非负关键帧编号；使用Mask查询返回值，不猜测或替换关键帧。"
-      },
-      "quality": {
-        "type": "string",
-        "enum": [
-          "360p",
-          "540p",
-          "720p"
-        ],
-        "default": "540p",
-        "description": "清晰度按本工具枚举填写；模型、时长、素材和账号的具体可用组合由Platform判定。"
-      },
-      "seed": {
-        "anyOf": [
-          {
-            "type": "integer",
-            "minimum": 0,
-            "maximum": 2147483647,
-            "description": "可选整数随机种子；不隐式替换已提供值。"
-          },
-          {
-            "type": "null"
-          }
-        ],
-        "default": null
-      },
-      "webhook_id": {
-        "anyOf": [
-          {
-            "type": "string",
-            "pattern": "^[0-9]*[1-9][0-9]*$",
-            "description": "可选的正整数Webhook ID字符串；实际存在性和归属由Platform判断。"
-          },
-          {
-            "type": "null"
-          }
-        ],
-        "default": null
-      }
-    },
-    "required": [
-      "prompt"
-    ],
-    "additionalProperties": false,
-    "allOf": [
-      {
-        "oneOf": [
-          {
-            "required": [
-              "source_video_id"
-            ],
-            "properties": {
-              "source_video_id": {
-                "not": {
-                  "type": "null"
-                }
-              },
-              "video_media_id": {
-                "type": "null"
-              }
-            }
-          },
-          {
-            "required": [
-              "video_media_id"
-            ],
-            "properties": {
-              "video_media_id": {
-                "not": {
-                  "type": "null"
-                }
-              },
-              "source_video_id": {
-                "type": "null"
-              }
-            }
-          }
-        ],
-        "x-error-fields": [
-          "source_video_id",
-          "video_media_id"
-        ],
-        "x-error-message": "source_video_id 与 video_media_id 必须二选一。"
-      },
-      {
-        "not": {
-          "required": [
-            "mask_ids",
-            "mask_urls"
-          ],
-          "properties": {
-            "mask_ids": {
-              "minItems": 1
-            },
-            "mask_urls": {
-              "minItems": 1
-            }
-          }
-        },
-        "x-error-fields": [
-          "mask_ids",
-          "mask_urls"
-        ],
-        "x-error-message": "mask_ids与mask_urls不能同时提供非空列表。"
-      },
-      {
-        "if": {
-          "required": [
-            "mask_ids"
-          ],
-          "properties": {
-            "mask_ids": {
-              "minItems": 1
-            }
-          }
-        },
-        "then": {
-          "required": [
-            "keyframe_id"
-          ],
-          "properties": {
-            "keyframe_id": {
-              "type": "integer",
-              "minimum": 0
-            }
-          }
-        }
-      }
-    ]
-  },
-  "video_multi_transition": {
-    "type": "object",
-    "properties": {
-      "frames": {
-        "type": "array",
-        "items": {
-          "type": "object",
-          "properties": {
-            "img_id": {
-              "type": "integer",
-              "minimum": 1,
-              "maximum": 18446744073709551615
-            },
-            "duration": {
-              "type": "integer",
-              "minimum": 0,
-              "description": "单位：秒；除末帧外需要分段时长，具体范围由Platform按模型校验。"
-            },
-            "prompt": {
-              "type": "string",
-              "maxLength": 2048
-            }
-          },
-          "required": [
-            "img_id"
-          ],
-          "additionalProperties": false
-        },
-        "default": [],
-        "minItems": 2,
-        "description": "有序帧数组，至少两帧；duration单位秒，末帧不对应下一段，填写0或省略；模型对应分段和总时长由Platform校验。"
-      },
-      "model": {
-        "type": "string",
-        "default": "v5"
-      },
-      "quality": {
-        "type": "string",
-        "enum": [
-          "360p",
-          "540p",
-          "720p",
-          "1080p"
-        ],
-        "default": "720p",
-        "description": "清晰度按本工具枚举填写；模型、时长、素材和账号的具体可用组合由Platform判定。"
-      },
-      "motion_mode": {
-        "type": "string",
-        "enum": [
-          "normal",
-          "fast"
-        ],
-        "default": "normal"
-      },
-      "seed": {
-        "anyOf": [
-          {
-            "type": "integer",
-            "minimum": 0,
-            "maximum": 2147483647,
-            "description": "可选整数随机种子；不隐式替换已提供值。"
-          },
-          {
-            "type": "null"
-          }
-        ],
-        "default": null
-      },
-      "webhook_id": {
-        "anyOf": [
-          {
-            "type": "string",
-            "pattern": "^[0-9]*[1-9][0-9]*$",
-            "description": "可选的正整数Webhook ID字符串；实际存在性和归属由Platform判断。"
-          },
-          {
-            "type": "null"
-          }
-        ],
-        "default": null
-      }
-    },
-    "required": [
-      "frames"
-    ],
-    "additionalProperties": false
-  },
-  "video_restyle": {
-    "type": "object",
-    "properties": {
-      "source_video_id": {
-        "anyOf": [
-          {
-            "type": "integer",
-            "minimum": 1,
-            "maximum": 18446744073709551615
-          },
-          {
-            "type": "null"
-          }
-        ],
-        "default": null
-      },
-      "video_media_id": {
-        "anyOf": [
-          {
-            "type": "integer",
-            "minimum": 1,
-            "maximum": 18446744073709551615
-          },
-          {
-            "type": "null"
-          }
-        ],
-        "default": null
-      },
-      "restyle_id": {
-        "anyOf": [
-          {
-            "type": "integer",
-            "minimum": 1,
-            "maximum": 18446744073709551615
-          },
-          {
-            "type": "null"
-          }
-        ],
-        "default": null
-      },
-      "restyle_prompt": {
-        "anyOf": [
-          {
-            "type": "string",
-            "maxLength": 5000
-          },
-          {
-            "type": "null"
-          }
-        ],
-        "default": null
-      },
-      "negative_prompt": {
-        "anyOf": [
-          {
-            "type": "string"
-          },
-          {
-            "type": "null"
-          }
-        ],
-        "default": null
-      },
-      "seed": {
-        "anyOf": [
-          {
-            "type": "integer",
-            "minimum": 0,
-            "maximum": 2147483647,
-            "description": "可选整数随机种子；不隐式替换已提供值。"
-          },
-          {
-            "type": "null"
-          }
-        ],
-        "default": null
-      },
-      "webhook_id": {
-        "anyOf": [
-          {
-            "type": "string",
-            "pattern": "^[0-9]*[1-9][0-9]*$",
-            "description": "可选的正整数Webhook ID字符串；实际存在性和归属由Platform判断。"
-          },
-          {
-            "type": "null"
-          }
-        ],
-        "default": null
-      }
-    },
-    "required": [],
-    "additionalProperties": false,
-    "allOf": [
-      {
-        "oneOf": [
-          {
-            "required": [
-              "source_video_id"
-            ],
-            "properties": {
-              "source_video_id": {
-                "not": {
-                  "type": "null"
-                }
-              },
-              "video_media_id": {
-                "type": "null"
-              }
-            }
-          },
-          {
-            "required": [
-              "video_media_id"
-            ],
-            "properties": {
-              "video_media_id": {
-                "not": {
-                  "type": "null"
-                }
-              },
-              "source_video_id": {
-                "type": "null"
-              }
-            }
-          }
-        ],
-        "x-error-fields": [
-          "source_video_id",
-          "video_media_id"
-        ],
-        "x-error-message": "source_video_id 与 video_media_id 必须二选一。"
-      },
-      {
-        "oneOf": [
-          {
-            "required": [
-              "restyle_id"
-            ],
-            "properties": {
-              "restyle_id": {
-                "not": {
-                  "type": "null"
-                }
-              },
-              "restyle_prompt": {
-                "anyOf": [
-                  {
-                    "type": "null"
-                  },
-                  {
-                    "type": "string",
-                    "pattern": "^\\s*$"
-                  }
-                ]
-              }
-            }
-          },
-          {
-            "required": [
-              "restyle_prompt"
-            ],
-            "properties": {
-              "restyle_prompt": {
-                "type": "string",
-                "minLength": 1,
-                "pattern": "\\S"
-              },
-              "restyle_id": {
-                "type": "null"
-              }
-            }
-          }
-        ],
-        "x-error-fields": [
-          "restyle_id",
-          "restyle_prompt"
-        ],
-        "x-error-message": "restyle_id 与 restyle_prompt 必须二选一。"
-      }
-    ]
-  },
-  "video_restyle_list": {
-    "type": "object",
-    "properties": {
-      "page": {
-        "type": "integer",
-        "minimum": 1,
-        "default": 1
-      },
-      "page_size": {
-        "type": "integer",
-        "minimum": 1,
-        "maximum": 500,
-        "default": 50
-      }
-    },
-    "required": [],
-    "additionalProperties": false
-  },
   "video_sound_effect": {
     "type": "object",
     "properties": {
@@ -3126,136 +2404,6 @@
       }
     },
     "required": [],
-    "additionalProperties": false,
-    "allOf": [
-      {
-        "oneOf": [
-          {
-            "required": [
-              "source_video_id"
-            ],
-            "properties": {
-              "source_video_id": {
-                "not": {
-                  "type": "null"
-                }
-              },
-              "video_media_id": {
-                "type": "null"
-              }
-            }
-          },
-          {
-            "required": [
-              "video_media_id"
-            ],
-            "properties": {
-              "video_media_id": {
-                "not": {
-                  "type": "null"
-                }
-              },
-              "source_video_id": {
-                "type": "null"
-              }
-            }
-          }
-        ],
-        "x-error-fields": [
-          "source_video_id",
-          "video_media_id"
-        ],
-        "x-error-message": "source_video_id 与 video_media_id 必须二选一。"
-      }
-    ]
-  },
-  "video_swap": {
-    "type": "object",
-    "properties": {
-      "source_video_id": {
-        "anyOf": [
-          {
-            "type": "integer",
-            "minimum": 1,
-            "maximum": 18446744073709551615
-          },
-          {
-            "type": "null"
-          }
-        ],
-        "default": null
-      },
-      "video_media_id": {
-        "anyOf": [
-          {
-            "type": "integer",
-            "minimum": 1,
-            "maximum": 18446744073709551615
-          },
-          {
-            "type": "null"
-          }
-        ],
-        "default": null
-      },
-      "keyframe_id": {
-        "type": "integer",
-        "minimum": 0,
-        "description": "非负关键帧编号；使用Mask查询返回值，不猜测或替换关键帧。"
-      },
-      "mask_id": {
-        "type": "string",
-        "minLength": 1,
-        "pattern": "\\S"
-      },
-      "img_id": {
-        "type": "integer",
-        "minimum": 1,
-        "maximum": 18446744073709551615
-      },
-      "quality": {
-        "type": "string",
-        "enum": [
-          "360p",
-          "540p",
-          "720p"
-        ],
-        "default": "540p",
-        "description": "清晰度按本工具枚举填写；模型、时长、素材和账号的具体可用组合由Platform判定。"
-      },
-      "seed": {
-        "anyOf": [
-          {
-            "type": "integer",
-            "minimum": 0,
-            "maximum": 2147483647,
-            "description": "可选整数随机种子；不隐式替换已提供值。"
-          },
-          {
-            "type": "null"
-          }
-        ],
-        "default": null
-      },
-      "webhook_id": {
-        "anyOf": [
-          {
-            "type": "string",
-            "pattern": "^[0-9]*[1-9][0-9]*$",
-            "description": "可选的正整数Webhook ID字符串；实际存在性和归属由Platform判断。"
-          },
-          {
-            "type": "null"
-          }
-        ],
-        "default": null
-      }
-    },
-    "required": [
-      "keyframe_id",
-      "mask_id",
-      "img_id"
-    ],
     "additionalProperties": false,
     "allOf": [
       {

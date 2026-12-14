@@ -13,11 +13,6 @@ ID = click.IntRange(1, 2**64 - 1)
 SEED = click.IntRange(0, 2147483647)
 QUALITIES = ["360p", "540p", "720p", "1080p"]
 RATIOS = ["16:9", "9:16", "4:3", "3:4", "1:1", "2:3", "3:2", "21:9"]
-LANGUAGES = (
-    "en-AU pt-BR es-BR en-CA fr-CA zh-CN es-CO fr-FR de-DE hi-IN en-IN id-ID it-IT ja-JP "
-    "ms-MY es-MX nl-NL en-NL fil-PH en-PH pl-PL ru-RU en-SG ko-KR es-ES de-CH fr-CH it-CH "
-    "zh-TW th-TH en-TH tr-TR ar-AE en-AE en-GB en-US es-US vi-VN"
-).split()
 
 
 def opt(name, **kwargs):
@@ -41,6 +36,16 @@ def aspect(values=RATIOS, default="16:9"):
     return opt("--aspect-ratio", type=click.Choice(values), default=default, show_default=True)
 
 
+GENERATION_MODEL = opt(
+    "--model", default="v7", show_default=True,
+    help="使用 V7 需账号开通权限。沿用 V6 请指定 --model v6，拒绝时不会自动切换模型。",
+)
+
+
+# 按最终模型校验清晰度，不让 Click 在解析 --model 前返回混合候选。
+GENERATION_QUALITY = opt("--quality", default="720p", show_default=True,
+                         help="V7: 480p, 720p, 1080p, 2k。旧模型: 360p, 540p, 720p, 1080p。")
+WATERMARK = opt("--ai-watermark", type=click.Choice(["ai_gen"]), help="仅国内支持 AI 生成水印。")
 SOURCE = [opt("--source-video-id", type=ID), opt("--video-media-id", type=ID)]
 WEBHOOK = opt("--webhook-id", help="同账号的数字字符串 Webhook ID。")
 SEED_OPTION = opt("--seed", type=SEED)
@@ -98,7 +103,8 @@ def custom_voice_id(value):
     return value
 
 
-def generation(prompt, model, duration, quality, seed, negative_prompt, audio, webhook_id):
+def generation(prompt, model, duration, quality, seed, negative_prompt, audio, webhook_id,
+               ai_watermark=None):
     return {
         **compact(
             dict(
@@ -109,6 +115,7 @@ def generation(prompt, model, duration, quality, seed, negative_prompt, audio, w
                 seed=seed,
                 negative_prompt=negative_prompt,
                 generate_audio_switch=audio,
+                ai_watermark=ai_watermark,
             )
         ),
         **webhook(webhook_id),
@@ -117,14 +124,16 @@ def generation(prompt, model, duration, quality, seed, negative_prompt, audio, w
 
 def reference(raw, kind):
     item = json_object(raw)
-    allowed = (
-        {"img_id", "type", "ref_name"}
-        if kind == "image"
-        else {"source_video_id", "video_media_id", "ref_name"}
-    )
+    ids = {
+        "image": ("img_id",),
+        "video": ("source_video_id", "video_media_id"),
+        "audio": ("audio_media_id",),
+    }[kind]
+    allowed = {*ids, "ref_name"}
+    if kind == "image":
+        allowed.add("type")
     if not isinstance(item, dict) or not item or set(item) - allowed:
         raise ValueError("引用对象包含不支持的字段。")
-    ids = ("img_id",) if kind == "image" else ("source_video_id", "video_media_id")
     if sum(key in item for key in ids) != 1:
         raise ValueError("每个引用必须包含且仅包含一个正确类型的资源 ID。")
     for key in ids:
@@ -138,11 +147,6 @@ def lyric_timestamp(filename):
     return filename if isinstance(filename, dict) else json_object(
         Path(filename).read_text(encoding="utf-8")
     )
-
-
-def transition_frames(values):
-    """保留有序帧和显式值，模型对应的分段范围由 Platform 校验。"""
-    return [json_object(raw) for raw in values]
 
 
 def register_workflows(root, video, media, action):
@@ -181,38 +185,10 @@ def register_workflows(root, video, media, action):
             },
         )
 
-    @video.command("multi-transition")
-    @options(
-        opt(
-            "--frame",
-            multiple=True,
-            required=True,
-            help='按顺序重复传JSON，如 {"img_id":123,"duration":5,"prompt":"sunset"}。',
-        ),
-        opt("--model", default="v5", show_default=True),
-        quality(),
-        opt("--motion-mode", type=click.Choice(["normal", "fast"]), default="normal"),
-        SEED_OPTION,
-        WEBHOOK,
-    )
-    @action
-    def multi_transition(client, frame, model, quality, motion_mode, seed, webhook_id):
-        """至少两张关键帧依次转场；分段及总时长由 Platform 校验。"""
-        return client.submit(
-            "video/multi_transition/generate",
-            {
-                "multi_transition": transition_frames(frame),
-                "model": model,
-                "quality": quality,
-                "motion_mode": motion_mode,
-                **compact(dict(seed=seed)),
-                **webhook(webhook_id),
-            },
-        )
-
     @video.command("f2v")
     @options(
         *GENERATION,
+        WATERMARK,
         opt("--first-frame-img", required=True, type=ID),
         opt("--last-frame-img", required=True, type=ID),
     )
@@ -230,8 +206,15 @@ def register_workflows(root, video, media, action):
 
     @video.command("fusion")
     @options(
-        *[s for s in GENERATION if s[0] != ("--duration",)],
-        opt("--duration", type=click.IntRange(0), default=None),
+        opt("--prompt", help="V7 纯音频参考可省略提示词。"),
+        GENERATION_MODEL,
+        GENERATION_QUALITY,
+        WATERMARK,
+        SEED_OPTION,
+        opt("--negative-prompt"),
+        opt("--audio/--no-audio", default=None),
+        WEBHOOK,
+        opt("--duration", type=click.IntRange(0), default=None, help="V7 为 3–60 秒，默认 5 秒。"),
         aspect(RATIOS + ["auto"]),
         opt("--img-id", type=ID, multiple=True),
         opt(
@@ -240,21 +223,25 @@ def register_workflows(root, video, media, action):
             help='重复传 JSON 对象，如 {"img_id":123,"ref_name":"dog"}。',
         ),
         opt("--video-ref", multiple=True, help="重复传 JSON 视频引用对象。"),
-        opt("--reference-mode", type=click.Choice(["omni"])),
+        opt("--audio-ref", multiple=True, help='V7 音频引用，如 {"audio_media_id":123}。'),
+        opt("--reference-mode", type=click.Choice(["omni"]), help="V7 请省略此项。"),
     )
     @action
-    def fusion(client, img_id, image_ref, video_ref, reference_mode, aspect_ratio, **kwargs):
-        """Combine image references, or images and videos with V6 Omni.
+    def fusion(client, img_id, image_ref, video_ref, audio_ref, reference_mode,
+               aspect_ratio, **kwargs):
+        """V7: combine images, video and audio (3–60s). For V6 Omni pass --model v6.
         For a role-specific request, give each referenced asset a ref_name with
-        --image-ref or --video-ref. End each @name with a space or the end of
-        the prompt. For example, use --prompt '@person wears @jacket and walks along @trail'
+        --image-ref, --audio-ref or --video-ref. V7 accepts punctuation after @name.
+        For older models use a space or prompt end.
+        For example, use --prompt '@person wears @jacket and walks along @trail'
         """
         if img_id and image_ref:
             raise ValueError("--img-id 和 --image-ref 不可同时使用。")
         images = [reference(raw, "image") for raw in image_ref] or [{"img_id": i} for i in img_id]
         videos = [reference(raw, "video") for raw in video_ref]
-        if not images and not videos:
-            raise ValueError("Fusion 至少需要一个图片或视频引用。")
+        audios = [reference(raw, "audio") for raw in audio_ref]
+        if kwargs["model"] in ("v7", "gaze") and kwargs["duration"] is None:
+            kwargs["duration"] = 5
         return client.submit(
             "video/fusion/generate",
             {
@@ -264,6 +251,7 @@ def register_workflows(root, video, media, action):
                     {
                         "image_references": images or None,
                         "video_references": videos or None,
+                        "audio_references": audios or None,
                         "reference_mode": reference_mode,
                     }
                 ),
@@ -309,43 +297,6 @@ def register_workflows(root, video, media, action):
                 **source(source_video_id, video_media_id),
                 **compact({"seed": seed}),
                 **webhook(webhook_id),
-            },
-        )
-
-    @video.command("restyle")
-    @options(
-        *SOURCE,
-        opt("--restyle-id", type=ID),
-        opt("--restyle-prompt"),
-        opt("--negative-prompt"),
-        SEED_OPTION,
-        WEBHOOK,
-    )
-    @action
-    def restyle(
-        client,
-        source_video_id,
-        video_media_id,
-        restyle_id,
-        restyle_prompt,
-        negative_prompt,
-        seed,
-        webhook_id,
-    ):
-        """预设风格或提示词重绘，两个风格来源二选一。"""
-        return client.submit(
-            "video/restyle/generate",
-            {
-                **source(source_video_id, video_media_id),
-                **webhook(webhook_id),
-                **compact(
-                    dict(
-                        restyle_id=restyle_id,
-                        restyle_prompt=restyle_prompt,
-                        negative_prompt=negative_prompt,
-                        seed=seed,
-                    )
-                ),
             },
         )
 
@@ -401,119 +352,6 @@ def register_workflows(root, video, media, action):
                 **compact({"post_reference": post_reference}),
                 **webhook(webhook_id),
             },
-        )
-
-    @video.command("mask")
-    @options(*SOURCE, opt("--keyframe-id", type=click.IntRange(0)))
-    @action
-    def mask(client, source_video_id, video_media_id, keyframe_id):
-        """同步获取Mask与关键帧，不自动选择或提交后续任务。"""
-        return client.request(
-            "POST",
-            "/openapi/v2/video/mask/selection",
-            json={**source(source_video_id, video_media_id),
-                  **compact({"keyframe_id": keyframe_id})},
-        )
-
-    @video.command("swap")
-    @options(
-        *SOURCE,
-        opt("--keyframe-id", required=True, type=click.IntRange(0)),
-        opt("--mask-id", required=True),
-        opt("--img-id", required=True, type=ID),
-        quality(QUALITIES[:3], "540p"),
-        SEED_OPTION,
-        WEBHOOK,
-    )
-    @action
-    def swap(
-        client,
-        source_video_id,
-        video_media_id,
-        keyframe_id,
-        mask_id,
-        img_id,
-        quality,
-        seed,
-        webhook_id,
-    ):
-        """替换主体：Mask ID保持字符串，视频/关键帧须来自同一次Mask请求。"""
-        return client.submit(
-            "video/swap/generate",
-            {
-                **source(source_video_id, video_media_id),
-                "keyframe_id": keyframe_id,
-                "mask_id": mask_id,
-                "img_id": img_id,
-                "quality": quality,
-                **compact({"seed": seed}),
-                **webhook(webhook_id),
-            },
-        )
-
-    @video.command("modify")
-    @options(
-        *SOURCE,
-        opt("--prompt", required=True),
-        opt("--img-id", type=ID, multiple=True),
-        opt("--mask-id", multiple=True),
-        opt("--mask-url", multiple=True),
-        opt("--keyframe-id", type=click.IntRange(0)),
-        quality(QUALITIES[:3], "540p"),
-        SEED_OPTION,
-        WEBHOOK,
-    )
-    @action
-    def modify(
-        client,
-        source_video_id,
-        video_media_id,
-        prompt,
-        img_id,
-        mask_id,
-        mask_url,
-        keyframe_id,
-        quality,
-        seed,
-        webhook_id,
-    ):
-        """整体/局部修改；重复传图片或Mask选项以保持引用顺序。"""
-        text(prompt, "prompt")
-        if mask_id and mask_url:
-            raise ValueError("mask-id 与 mask-url 不能混用。")
-        if mask_id and keyframe_id is None:
-            raise ValueError("使用 mask-id 时必须显式提供 keyframe-id。")
-        return client.submit(
-            "video/modify/generate",
-            {
-                **source(source_video_id, video_media_id),
-                "prompt": prompt,
-                "quality": quality,
-                **compact(
-                    dict(
-                        img_ids=list(img_id) or None,
-                        mask_ids=list(mask_id) or None,
-                        mask_urls=list(mask_url) or None,
-                        keyframe_id=keyframe_id,
-                        seed=seed,
-                    )
-                ),
-                **webhook(webhook_id),
-            },
-        )
-
-    @video.command("restyle-list")
-    @options(
-        opt("--page", type=click.IntRange(1), default=1),
-        opt("--page-size", type=click.IntRange(1, 500), default=50),
-    )
-    @action
-    def restyle_list(client, page, page_size):
-        """查询预设重绘风格。"""
-        return client.request(
-            "GET",
-            "/openapi/v2/video/restyle/list",
-            params={"page_num": page, "page_size": page_size},
         )
 
     @root.group("voice")
@@ -585,91 +423,7 @@ def register_workflows(root, video, media, action):
 def register_agents(root, action):
     @root.group()
     def agent():
-        """电商Native/Template和最新统一V3 MV。"""
-
-    ecommerce_options = [
-        opt("--img-id", type=ID, multiple=True),
-        opt("--image-ref", multiple=True, help="重复传JSON图片引用，保留img_id/ref_name。"),
-        opt("--prompt", required=True),
-        opt("--duration", type=click.Choice(["15", "30", "45", "60"]), required=True),
-        opt("--language-code", required=True, type=click.Choice(LANGUAGES)),
-        quality(["720p", "1080p"]),
-        aspect(RATIOS[:5] + ["21:9"], "9:16"),
-        opt("--avatar"),
-        opt("--lip-sync/--no-lip-sync", default=None),
-        opt("--bgm/--no-bgm", default=None),
-        opt("--caption/--no-caption", default=None),
-        WEBHOOK,
-    ]
-
-    def ecommerce(
-        client,
-        agent_id,
-        img_id,
-        image_ref,
-        prompt,
-        duration,
-        language_code,
-        quality,
-        aspect_ratio,
-        avatar,
-        lip_sync,
-        bgm,
-        caption,
-        webhook_id,
-        video_style=None,
-    ):
-        text(prompt, "prompt")
-        if img_id and image_ref:
-            raise ValueError("--img-id 和 --image-ref 不可同时使用。")
-        images = [reference(raw, "image") for raw in image_ref] or [{"img_id": i} for i in img_id]
-        if any(set(item) - {"img_id", "ref_name"} for item in images):
-            raise ValueError("电商图片引用只支持 img_id 和 ref_name。")
-        if isinstance(avatar, str) and avatar.lower() == "auto":
-            avatar = "Auto"
-        return client.submit(
-            "video/agent/generate",
-            {
-                "agent_id": agent_id,
-                "img_references": images,
-                "prompt": prompt,
-                "duration": int(duration),
-                "language_code": language_code,
-                "quality": quality,
-                "aspect_ratio": aspect_ratio,
-                **compact(
-                    dict(
-                        avatar=avatar,
-                        video_style=video_style,
-                        lip_sync_switch=lip_sync,
-                        bgm_switch=bgm,
-                        caption_switch=caption,
-                    )
-                ),
-                **webhook(webhook_id),
-            },
-        )
-
-    @agent.command("ecommerce-native")
-    @options(*ecommerce_options)
-    @action
-    def ecommerce_native(client, **kwargs):
-        """电商Native，固定agent_id=414562414124107。"""
-        return ecommerce(client, 414562414124107, **kwargs)
-
-    @agent.command("ecommerce-template")
-    @options(
-        *ecommerce_options,
-        opt(
-            "--video-style",
-            required=True,
-            type=click.Choice(["polished_commercials", "personal_review", "no_personal_review"]),
-        ),
-    )
-    @action
-    def ecommerce_template(client, **kwargs):
-        """电商Template，固定agent_id=414562414124108。"""
-        return ecommerce(client, 414562414124108, **kwargs)
+        """音乐视频生成。"""
 
     @agent.command("mv")
     @options(

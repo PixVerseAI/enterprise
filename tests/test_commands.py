@@ -1,4 +1,7 @@
 import json
+import re
+import shlex
+from pathlib import Path
 
 import pytest
 
@@ -80,6 +83,31 @@ def test_shared_command_routing(region, args, method, path, invoke, monkeypatch)
         assert data["submission"] == "accepted"
 
 
+@pytest.mark.parametrize("command", ["generate", "from-image", "fusion"])
+def test_v7_help_explains_explicit_legacy_selection(command, invoke):
+    result, requests = invoke(["video", command, "--help"])
+    assert result.exit_code == 0 and not requests
+    text = " ".join(result.output.split())
+    assert "--model v6" in text and "V7" in text and "不会自动切换" in text
+
+
+@pytest.mark.parametrize("filename,region", [("README.md", "global"), ("README.zh-CN.md", "cn")])
+def test_readme_v7_example(filename, region, invoke):
+    """两份首页的付费示例只通过离线传输执行，保证地区、模型和规格一致。"""
+    text = (Path(__file__).resolve().parents[1] / filename).read_text()
+    example, = [block for block in re.findall(r"```bash\n(.*?)```", text, re.S)
+                if "video generate " in block]
+    executable, *args = shlex.split(example.replace("\\\n", ""))
+    assert executable == "pixverse-api" and "--model" not in args
+    result, requests = invoke(args)
+    assert result.exit_code == 0, result.output
+    request, = requests
+    assert str(request.url) == PRODUCTION_URLS[region] + "/openapi/v2/video/text/generate"
+    body = json.loads(request.content)
+    assert (body["model"], body["quality"], body["duration"]) == ("v7", "480p", 3)
+    assert body["prompt"]
+
+
 def test_generation_optional_fields_are_not_lost(invoke):
     result, requests = invoke(
         [
@@ -142,7 +170,8 @@ def test_multipart_uploads(region, kind, field, source, invoke, tmp_path, monkey
         ["media", "upload", "--url", "ftp://example.com/file"],
         ["media", "upload", "--url", "https://user:password@example.com/file"],
         ["video", "generate", "--prompt", " "],
-        ["video", "generate", "--prompt", "x" * 5001],
+        ["video", "generate", "--prompt", "x" * 20001],
+        ["video", "generate", "--model", "v6", "--prompt", "x" * 5001],
     ],
 )
 def test_invalid_inputs_do_not_send_requests(args, invoke):

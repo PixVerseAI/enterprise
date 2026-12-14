@@ -39,7 +39,7 @@ The installer preserves unrelated settings and configures the native client form
 
 ## Verify the connection
 
-1. Connect and discover the tool list. This service exposes 31 tools.
+1. Connect and discover the tool list. This service exposes 23 tools.
 2. When authorized, ask the assistant to check the account balance using `account_balance`.
 3. Inspect the actual tool result and business `ok` value. Tool discovery alone does not validate the account's API key.
 
@@ -52,18 +52,17 @@ Tools operate on the configured account. Business results and trace IDs do not c
 | Balance and usage | `account_balance`, `account_usage` |
 | Image, video, and audio uploads | `image_upload`, `media_upload` |
 | Basic generation | `video_generate`, `video_from_image`, `video_f2v`, `video_fusion` |
-| Editing | `video_extend`, `video_expand`, `video_upscale`, `video_restyle`, `video_mimic`, `video_swap`, `video_modify` |
+| Editing | `video_extend`, `video_expand`, `video_upscale`, `video_mimic` |
 | Avatars and lip sync | `video_avatar`, `video_lipsync` |
-| Sound effects and transitions | `video_sound_effect`, `video_multi_transition` |
-| Masks and styles | `video_mask`, `video_restyle_list` |
+| Sound effects | `video_sound_effect` |
 | Voice management | `voice_list`, `voice_create`, `voice_delete` |
 | Templates | `template_list`, `template_generate`, `template_get` |
-| Ecommerce and music videos | `agent_ecommerce_native`, `agent_ecommerce_template`, `agent_mv` |
+| Music videos | `agent_mv` |
 | Video task queries | `video_get` |
 
 Read descriptions and schemas from the connected service. Tool declarations list all input fields for client compatibility; complete contracts also specify exclusions and dependencies. Each tool links to an MCP resource at `pixverse://contracts/<tool-name>/input-schema`. Resource availability in a model's context depends on the client.
 
-MCP enforces the published structural contract, including required fields, types, enums, ranges, and dependencies. Dynamic model/material combinations, template limits, account permissions, moderation, and billing are validated by Platform. There is no supplier-domain allowlist. Material and mask URLs must meet their published HTTPS schema.
+MCP enforces the published structural contract, including required fields, types, enums, ranges, and dependencies. Dynamic model/material combinations, template limits, account permissions, moderation, and billing are validated by Platform. There is no supplier-domain allowlist. Material URLs must meet their published HTTPS schema.
 
 The remote service cannot read a client-local file. Upload tools take a fetchable HTTPS `url`; a local file path is not a URL. Use an upload method explicitly authorized by the user, or request a usable link. The CLI is not an MCP prerequisite.
 
@@ -81,15 +80,27 @@ Use MCP field names from `tools/list`, which may differ from REST examples or CL
 | Standard template result | The returned `video_id` is queried with `video_get`. |
 | Workflow template result | The returned `task_id` is queried with `template_get`. |
 
-I2V has an optional prompt up to 5000 characters. Avatar accepts 360p/540p/720p/1080p and an optional prompt up to 2048 characters. Platform validates Avatar TTS's 30–200 Unicode code-point requirement: minimum after trimming, maximum before trimming.
+Text-to-video, single-image and Fusion default to `v7`. Choose 480p, 720p, 1080p or 2k and 3–60 whole seconds (defaults: 720p, 5 seconds). Prompts allow 20,000 Unicode code points. Omit negative prompts and leave multi-clip off. A single image sets the aspect ratio and needs no prompt. First/last frames still default to `v6`. Explicit legacy models retain their previous limits, including 5,000 characters for these prompts. Preserve the recorded model when reproducing a showcase.
 
-Fusion exposes `aspect_ratio=auto` for V6 Omni. Empty reference arrays are omitted. An omitted Fusion duration or Mask keyframe is forwarded without injecting a value; explicit `0` and `false` are preserved. Use positive duration for image mode and zero for Omni video mode, subject to Platform's combination checks. Reuse the actual source video, keyframe, and mask returned by Mask selection.
+V7 trims leading and trailing prompt whitespace before counting code points. For legacy scripts using 360p/540p, 1–2 seconds, negative prompts, multi-clip or V6 Omni, select the intended compatible model explicitly, e.g. `model=v6`. If V7 access is denied, report the error and ask before changing models. Never retry automatically. For China only, text, single-image, Fusion and first/last-frame requests can include an AI-generated content watermark using `ai_watermark="ai_gen"`. Omit this option unless requested.
+
+V7 Fusion accepts up to 30 images, 5 videos and 5 audio clips. Use at least one asset. Each video or audio clip must be 3–30 seconds, with a separate 30-second total per kind. Reference videos add billable time. Keep names unique across types (up to 30 characters). A visual input requires a prompt and allows automatic aspect ratio. Audio alone requires a fixed ratio and allows an omitted prompt. Reference audio and generated sound are separate controls.
+
+Avatar accepts 360p/540p/720p/1080p and an optional prompt up to 2048 characters. Platform validates Avatar TTS's 30–200 Unicode code-point requirement: minimum after trimming, maximum before trimming.
+
+For V7 Fusion, omit `reference_mode`. Pass uploaded audio in `audio_references`, independently of `audio`. Example arguments for `video_fusion` with placeholder IDs:
+
+```json
+{"model":"v7","prompt":"@dancer moves to @beat","image_references":[{"img_id":11,"ref_name":"dancer"}],"audio_references":[{"audio_media_id":31,"ref_name":"beat"}],"aspect_ratio":"auto","duration":8,"quality":"2k"}
+```
+
+Legacy Omni video uses `model=v6`, `reference_mode=omni` and `duration=0`.
 
 Preserve user-requested characters, styles, references, and audio switches. If an option cannot be represented, explain the limitation before submitting a reduced request. Do not change arguments merely to bypass a client's repeated-call warning.
 
 ## Results and errors
 
-All 31 tools declare an `outputSchema`. Results contain matching JSON text and `structuredContent`. Some clients retain the MCP envelope; others unwrap it. For clients exposing either form, use:
+All 23 tools declare an `outputSchema`. Results contain matching JSON text and `structuredContent`. Some clients retain the MCP envelope; others unwrap it. For clients exposing either form, use:
 
 ```javascript
 const data = result.structuredContent ?? result;
