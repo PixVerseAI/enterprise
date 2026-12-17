@@ -12,6 +12,9 @@ Use the installed `pixverse-api`. Check its version and the required subcommand'
 | Goal | CLI subcommands |
 |---|---|
 | Balance and usage | `account balance`, `account usage` |
+| Optional audio validation | `media verify-audio` |
+| Subject replacement, separately billed | `video mask`, `video swap` |
+| Credit estimate | `video quote` with matching inputs, including all billable video references |
 | Image, video, and audio uploads | `image upload`, `media upload` |
 | Basic generation | `video generate`, `video from-image`, `video f2v`, `video fusion` |
 | Editing | `video extend`, `video expand`, `video upscale`, `video mimic` |

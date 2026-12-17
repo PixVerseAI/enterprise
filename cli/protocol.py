@@ -250,6 +250,18 @@ def json_object(raw):
 def prepare_arguments(name, parameters, *, region):
     """将 CLI 语法映射到独立打包的公开契约；已解析素材仅读取一次。"""
     parameters = dict(parameters)
+    if name == "video_quote":
+        refs = parameters.pop("video_ref", ())
+        if refs and ("video_references" in parameters or not isinstance(refs, (list, tuple))):
+            raise InputError("参考视频参数重复或格式错误。")
+        if refs:
+            parameters["video_references"] = [json_object(item) for item in refs]
+        if parameters.get("input") is not None:
+            parameters["input"] = json_object(parameters["input"])
+        parameters = {key: value for key, value in parameters.items() if value is not None}
+        normalize_generation(name, parameters, region)
+        validate(VALIDATORS[name], parameters)
+        return parameters
     normalize_generation(name, parameters, region)
     if name in ("template_list", "voice_list"):
         parameters["page_size"] = int(parameters["page_size"])

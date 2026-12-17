@@ -55,6 +55,7 @@ The selected tool's contract defines enums, required fields, mutually exclusive 
 
 ## Submission, queries, and results
 
+- Mask selection and Swap can each spend credits. Estimate the exact inputs, confirm each step separately, and preserve the selected string mask ID and integer keyframe. Never infer approval from a quote.
 - Submit only within the user's authorized generation scope. Installation, connectivity checks, and viewing examples do not authorize paid generation. Track a supplied budget cumulatively; a creation quote does not replace the final billing ledger.
 - Check `ok`, `stage`, and `submission_state`. `accepted` means accepted for processing, `not_submitted` means no submission occurred, `rejected` means the upstream explicitly refused it, and `unknown` means the outcome is unconfirmed. An unknown outcome does not mean no charge occurred; do not automatically resend.
 - Report returned IDs after creation. Do not poll by default. If the user explicitly requests waiting or monitoring, query the same ID, respect upstream waiting guidance and the session's time limit, and avoid tight polling loops.

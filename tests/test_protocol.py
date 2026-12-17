@@ -98,12 +98,12 @@ def test_contract_comparison_preserves_actual_constraints(left, right):
 
 
 
-def test_all_23_business_commands_have_contracts():
+def test_all_27_business_commands_have_contracts():
     from cli.cli import cli
 
     names = {f"{group.name}_{name.replace('-', '_')}"
              for group in cli.commands.values() for name in group.commands}
-    assert names == set(SCHEMAS) and len(names) == 23
+    assert names == set(SCHEMAS) and len(names) == 27
 
 
 def test_cli_help_fields_enums_and_defaults_match_contract():
@@ -429,8 +429,8 @@ def test_showcase_catalog_only_uses_available_commands():
 
 
 @pytest.mark.parametrize("command", [
-    "video restyle", "video restyle-list", "video mask", "video modify",
-    "video swap", "video multi-transition", "agent ecommerce-native", "agent ecommerce-template",
+    "video restyle", "video restyle-list", "video modify",
+    "video multi-transition", "agent ecommerce-native", "agent ecommerce-template",
 ])
 def test_retired_commands_are_unavailable(command, invoke):
     result, requests = invoke([*command.split(), "--help"])

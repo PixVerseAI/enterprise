@@ -9,11 +9,59 @@ The CLI and MCP service use independent Python packages. Shared skill instructio
 | Path | Purpose |
 |---|---|
 | `cli/` | Production OpenAPI command-line client and packaged input contracts. |
+| `plugin/dsh/` | Native DeepSeek Harness host, panel, CLI bridge and release tooling. |
 | `skills/pixverse-api/` | Shared assistant skill and its CLI, MCP, and showcase references. |
 | `scripts/` | CLI and skill installers. |
 | `tests/` | Offline CLI and installation regression tests. |
 | `docs/` | English installation, usage, and development guides. |
 
+## Native DSH development
+
+The [DSH bundle](../plugin/dsh/README.md) uses a Git subdirectory and
+GitHub Release attachments. Keep the bundle private in package.json. DSH
+manages the Git checkout. No package registry or install hook is required.
+
+Use Node 24 and a matching Python environment with the CLI dependencies and
+PyInstaller 6.22.3. Set `PYTHON` to the native interpreter. On Intel macOS
+use x64 Node and x86_64 Python, including under Rosetta. On Windows use x64
+Node and a Python interpreter reporting `win-amd64` from `sysconfig.get_platform()`.
+Run from the repository root in an isolated environment.
+
+```bash
+python -m pytest -q tests plugin/dsh
+node --test plugin/dsh/tests/release.test.mjs
+node plugin/dsh/tests/check_bundle.mjs
+node plugin/dsh/pack_runtime.mjs <empty-output-directory>
+```
+
+The integration check substitutes a test-only worker after the real worker
+passes the approval guard. Never ship test workers. The packer emits a gzip
+file per native target and a JSON description. Intel macOS uses a tar.gz
+directory to avoid repeated extraction on startup. Keep the exact build
+outputs. A rebuild can have different digests.
+
+### Release order
+
+1. Increase the version in package.json and CLIENT_VERSION in client.js together.
+   Build and test all three targets using the same sources. Collect their
+   attachments and JSON files in one directory. Run
+   `node plugin/dsh/release.mjs lock <assets-directory> <new-lock-file>`.
+   Review the result and commit it as `plugin/dsh/runtime-lock.json`.
+   The index requires matching pins for macOS arm64, macOS x64 and Windows x64.
+2. After approval, sync the public tree and record its **public** 40-character
+   Git commit. Create a GitHub Release tagged `dsh-v<plugin-version>` at that
+   commit and upload the three exact archives without renaming them.
+   Keep the separate Enterprise CLI release as the repository's latest release.
+3. Run `node plugin/dsh/release.mjs index <public-commit> <new-index-file>`.
+   This reads the public manifests and downloads all pinned assets for verification.
+   No command above changes GitHub. Validate the resulting format-1 JSON with
+   the matching DSH index parser, then replace the static index at the stable
+   HTTPS URL advertised to users. Use a dedicated index branch or static host.
+   Keep older commits and attachments available for installed copies.
+4. Use an isolated Desktop profile to verify Discover installation, refresh,
+   upgrade and restart. Inspect the panel version and confirm historical tasks.
+   Verify each platform before announcing support. If an attachment fails,
+   stop promoting that index and publish a corrected higher version.
 ## CLI development
 
 From the repository root:

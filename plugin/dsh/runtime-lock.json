@@ -1,0 +1,20 @@
+{
+  "version": "1.1.1",
+  "assets": {
+    "darwin-arm64": {
+      "size": 13446221,
+      "sha256": "fb15b692d0b6430ea4536e9d0580761c9767e8fbda9bfdb12e2c2a846f7bb4ea",
+      "tree": "b0d5b3837993a175b6b116295fe44c6a1d995c3fd26a89c82ac449dada09ea74"
+    },
+    "darwin-x64": {
+      "size": 11970560,
+      "sha256": "ddec2271e2a56075ab760a308fa0d575c565502ef94b28ee4c464ce014cfb07f",
+      "tree": "ccf0013dcd48d6bc274a582bb30ca550b0eefe626e9d7cb53059001fdac03385"
+    },
+    "win32-x64": {
+      "size": 11522869,
+      "sha256": "8933a20b1bd3afd2b4fbef86b50f59c0ca0bede1756a0c467dc5690df95e5092",
+      "tree": "735f9ee47bfd2ab8627f9d29d052d2abc2dc2d250e59df8a24cddf5130994d09"
+    }
+  }
+}

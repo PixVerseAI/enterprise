@@ -13,7 +13,8 @@ from .catalog import register_catalog
 from .client import APIError, PlatformClient, redact
 from .config import API_KEY_ENV, Config, ConfigurationError
 from .execution import execute_operation, failure_context
-from .protocol import InputError, add_access_hint
+from .operations import media_verify_audio, video_mask, video_quote, video_swap
+from .protocol import SCHEMAS, InputError, add_access_hint
 from .workflows import GENERATION_MODEL, GENERATION_QUALITY, WATERMARK, register_workflows, webhook
 
 
@@ -95,6 +96,7 @@ def action(fn):
         if failed:
             ctx.exit(1)
 
+    wrapped.operation = fn
     return wrapped
 
 
@@ -158,6 +160,14 @@ def media():
     """视频、音频素材。"""
 
 
+@media.command("verify-audio")
+@click.option("--audio-media-id", required=True, type=click.IntRange(min=1))
+@action
+def verify_audio(client, audio_media_id):
+    """校验已有音频，不上传、不创建 MV。"""
+    return media_verify_audio(client, audio_media_id)
+
+
 @media.command("upload")
 @upload_options
 @action
@@ -169,6 +179,47 @@ def upload_media(client, file, url):
 @cli.group()
 def video():
     """创建视频任务或查询已有任务。"""
+
+
+@video.command("mask")
+@click.option("--source-video-id", type=click.IntRange(min=1))
+@click.option("--video-media-id", type=click.IntRange(min=1))
+@click.option("--keyframe-id", type=click.IntRange(min=0))
+@action
+def mask(client, **kwargs):
+    """选择视频遮罩，可能单独扣费。请先报价、确认，勿自动重试。"""
+    return video_mask(client, **kwargs)
+
+
+@video.command("swap")
+@click.option("--source-video-id", type=click.IntRange(min=1))
+@click.option("--video-media-id", type=click.IntRange(min=1))
+@click.option("--keyframe-id", type=click.IntRange(min=0), required=True)
+@click.option("--mask-id", required=True, help="原始字符串，保留前导零。")
+@click.option("--img-id", type=click.IntRange(min=1), required=True)
+@click.option("--quality", type=click.Choice(["360p", "540p", "720p"]), default="540p")
+@click.option("--seed", type=click.IntRange(min=0, max=2147483647))
+@click.option("--webhook-id")
+@action
+def swap(client, **kwargs):
+    """替换视频主体，另行扣费。请先报价和确认选中的遮罩，勿自动重试。"""
+    return video_swap(client, **kwargs)
+
+
+@video.command("quote")
+@click.option("--mode", required=True,
+              type=click.Choice(SCHEMAS["video_quote"]["properties"]["mode"]["enum"]))
+@click.option("--model")
+@click.option("--quality")
+@click.option("--duration", type=click.IntRange(min=1))
+@click.option("--audio/--no-audio", "generate_audio_switch", default=None)
+@click.option("--video-ref", multiple=True, help="V7 Fusion 参考视频 JSON，可重复。")
+@click.option("--template-id", type=click.IntRange(min=1))
+@click.option("--input", help="扩展场景的 input JSON 对象，不包含 mode。")
+@action
+def quote(client, **kwargs):
+    """仅预估积分，不创建任务。基础模式请显式传 model、quality 和 duration。"""
+    return video_quote(client, **kwargs)
 
 
 def generation_options(fn, *, prompt_required=True):
@@ -247,6 +298,23 @@ def get_video(client, video_id):
 
 register_workflows(cli, video, media, action)
 register_catalog(cli, account, action)
+
+
+def bind_operation(name, params):
+    """为本地调用方绑定同一业务函数和选项默认值，不解析终端文本。"""
+    group, _, command = name.partition("_")
+    cmd = cli.commands[group].commands[command.replace("_", "-")]
+    options = {}
+    for option in cmd.params:
+        default = option.default
+        if option.multiple:
+            default = ()
+        elif not isinstance(default, (int, float, str, bool)):
+            default = None
+        options[option.name] = params.get(option.name, default)
+    if params.keys() - options.keys():
+        raise InputError("操作包含未声明的参数。")
+    return cmd.callback.operation, options
 
 
 def main():

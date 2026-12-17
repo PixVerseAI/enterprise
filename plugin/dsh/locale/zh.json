@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "PixVerse 视频",
+    "description": "直接调用 PixVerse Platform OpenAPI 生成视频，可在面板查看任务、官方示例与账号余额。",
+    "detail": "docs/DETAIL.md"
+  }
+}

@@ -3,8 +3,8 @@
 from .client import APIError, PlatformClient
 from .protocol import InputError, prepare_arguments
 
-READ_ONLY = frozenset({"account_balance", "account_usage", "video_get",
-                       "voice_list", "template_list", "template_get"})
+READ_ONLY = frozenset({"account_balance", "account_usage", "video_get", "video_quote",
+                       "media_verify_audio", "voice_list", "template_list", "template_get"})
 
 
 def failure_context(name, client=None, *, kind=None):

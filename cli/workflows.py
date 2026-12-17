@@ -49,7 +49,8 @@ WATERMARK = opt("--ai-watermark", type=click.Choice(["ai_gen"]), help="仅国内
 SOURCE = [opt("--source-video-id", type=ID), opt("--video-media-id", type=ID)]
 WEBHOOK = opt("--webhook-id", help="同账号的数字字符串 Webhook ID。")
 SEED_OPTION = opt("--seed", type=SEED)
-VOICE = [opt("--audio-media-id", type=ID), opt("--tts-speaker-id"), opt("--tts-content")]
+VOICE = [opt("--audio-media-id", type=ID), opt("--tts-speaker-id"), opt("--tts-content"),
+         opt("--tts-speed", type=float), opt("--subtitle/--no-subtitle", default=None)]
 GENERATION = [
     opt("--prompt", required=True),
     opt("--model", default="v6", show_default=True),
@@ -87,13 +88,15 @@ def webhook(value):
     return compact({"webhook_id": value})
 
 
-def voice(audio_media_id, tts_speaker_id, tts_content):
+def voice(audio_media_id, tts_speaker_id, tts_content, tts_speed=None, subtitle=None):
     has_tts = tts_speaker_id is not None or tts_content is not None
     if (audio_media_id is not None) == has_tts:
         raise ValueError("音频 ID 与 TTS 参数组必须且只能选择一种。")
+    options = compact({"lip_sync_tts_speed": tts_speed, "subtitle": subtitle})
     if audio_media_id is not None:
-        return {"audio_media_id": audio_media_id}
-    return {"lip_sync_tts_speaker_id": tts_speaker_id, "lip_sync_tts_content": tts_content}
+        return {"audio_media_id": audio_media_id, **options}
+    return {"lip_sync_tts_speaker_id": tts_speaker_id, "lip_sync_tts_content": tts_content,
+            **options}
 
 
 def custom_voice_id(value):
@@ -430,6 +433,7 @@ def register_agents(root, action):
         opt("--audio-media-id", type=ID, required=True),
         opt("--img-id", type=ID),
         opt("--style-img-id", type=ID),
+        opt("--img-ref-name"),
         quality(["720p", "1080p"]),
         aspect(RATIOS[:5]),
         opt("--mv-style", help="可用风格由服务端模板校验，支持Custom、auto等。"),
@@ -449,6 +453,7 @@ def register_agents(root, action):
         audio_media_id,
         img_id,
         style_img_id,
+        img_ref_name,
         quality,
         aspect_ratio,
         mv_style,
@@ -475,6 +480,9 @@ def register_agents(root, action):
             raise ValueError("Custom风格至少需要角色图或风格图。")
         if style_img_id is not None and not custom:
             raise ValueError("style-img-id 仅可用于 mv-style=Custom。")
+        if img_ref_name is not None and img_id is None:
+            raise ValueError("--img-ref-name 需要同时指定 --img-id。")
+        character = compact({"img_id": img_id, "ref_name": img_ref_name})
         lyric = lyric_timestamp(lyric_timestamp_file) if lyric_timestamp_file else None
         return client.submit(
             "video/music_mv_agent/generate",
@@ -485,7 +493,7 @@ def register_agents(root, action):
                 "aspect_ratio": aspect_ratio,
                 **compact(
                     dict(
-                        image_references=[{"img_id": img_id}] if img_id else None,
+                        image_references=[character] if img_id else None,
                         style_img_references=[{"img_id": style_img_id}] if style_img_id else None,
                         mv_style=mv_style,
                         music_style=music_style,

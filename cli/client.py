@@ -2,7 +2,8 @@
 
 import mimetypes
 import re
-from contextlib import suppress
+from contextlib import nullcontext, suppress
+from io import BytesIO
 from pathlib import Path
 from uuid import uuid4
 
@@ -81,6 +82,9 @@ class APIError(Exception):
 
 
 class PlatformClient:
+    client_name = "cli"
+    create_from = None
+
     def __init__(self, config: Config, *, timeout=60.0, transport=None, read_only=False):
         self.config = config
         self.read_only = read_only
@@ -118,7 +122,8 @@ class PlatformClient:
                 headers={
                     "API-KEY": self.config.api_key,
                     "Ai-trace-id": trace_id,
-                    "PixVerse-Client": "cli",
+                    "PixVerse-Client": self.client_name,
+                    **({"X-Create-From": self.create_from} if self.create_from else {}),
                     "User-Agent": f"pixverse-cli/{__version__}",
                 },
                 **kwargs,
@@ -186,10 +191,12 @@ class PlatformClient:
             # 即使仅提供 URL，也按文档发送 multipart/form-data。
             result = self.request("POST", path, files={field + "_url": (None, url)})
         else:
-            source = Path(file)
-            mime = mimetypes.guess_type(source.name)[0] or "application/octet-stream"
-            with source.open("rb") as stream:
-                result = self.request("POST", path, files={field: (source.name, stream, mime)})
+            # 宿主的内存附件与终端文件使用同一个上传协议。
+            name = file.name if isinstance(file, BytesIO) else Path(file).name
+            mime = mimetypes.guess_type(name)[0] or "application/octet-stream"
+            source = nullcontext(file) if isinstance(file, BytesIO) else Path(file).open("rb")
+            with source as stream:
+                result = self.request("POST", path, files={field: (name, stream, mime)})
         id_field = "img_id" if image else "media_id"
         identifier = result["response"]["Resp"].get(id_field)
         if type(identifier) is not int or not 0 < identifier < 2**64:

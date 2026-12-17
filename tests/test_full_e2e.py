@@ -34,7 +34,11 @@ def _resolve_cli(name):
         ["template", "get", "--help"],
         ["image", "upload", "--help"],
         ["media", "upload", "--help"],
+        ["media", "verify-audio", "--help"],
+        ["video", "mask", "--help"],
+        ["video", "swap", "--help"],
         ["video", "generate", "--help"],
+        ["video", "quote", "--help"],
         ["video", "from-image", "--help"],
         ["video", "get", "--help"],
         *[
@@ -138,16 +142,6 @@ def test_distribution_registers_only_api_command():
     entries = distribution("pixverse-platform-cli").entry_points
     scripts = {entry.name: entry.value for entry in entries if entry.group == "console_scripts"}
     assert scripts == {"pixverse-api": "cli.cli:main"}
-
-
-def test_audio_verification_command_is_removed():
-    result = subprocess.run(
-        _resolve_cli("pixverse-api") + ["media", "verify-audio", "--help"],
-        capture_output=True,
-        text=True,
-    )
-    assert result.returncode != 0
-    assert "No such command" in result.stderr
 
 
 def test_installed_runtime_and_skill_match_current_source():

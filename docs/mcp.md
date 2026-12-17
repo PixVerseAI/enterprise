@@ -39,7 +39,7 @@ The installer preserves unrelated settings and configures the native client form
 
 ## Verify the connection
 
-1. Connect and discover the tool list. This service exposes 23 tools.
+1. Connect and discover the tool list. This version defines 27 tools. Refresh after a server upgrade and use only discovered tools.
 2. When authorized, ask the assistant to check the account balance using `account_balance`.
 3. Inspect the actual tool result and business `ok` value. Tool discovery alone does not validate the account's API key.
 
@@ -47,9 +47,20 @@ Tools operate on the configured account. Business results and trace IDs do not c
 
 ## Tools and input contracts
 
+Use `video_quote` with the intended model, duration, quality, audio switch and any billable
+reference videos. Extended modes take `mode` and an `input` object. A quote grants no authorization.
+`media_verify_audio` checks one uploaded `audio_media_id` without creating an MV.
+
+`video_mask` and `video_swap` may each charge credits. Estimate and confirm them separately.
+Use exactly one of `source_video_id` and `video_media_id`. Preserve the returned integer
+`keyframe_id` (including zero) and string `mask_id` for Swap. Provide the replacement `img_id`.
+LipSync and Avatar accept `tts_speed` and `subtitle`. MV accepts `img_ref_name` with `img_id`.
+
 | Goal | Tool names before client prefixes |
 |---|---|
 | Balance and usage | `account_balance`, `account_usage` |
+| Estimate credits and check audio | `video_quote`, `media_verify_audio` |
+| Paid subject replacement | `video_mask`, `video_swap` |
 | Image, video, and audio uploads | `image_upload`, `media_upload` |
 | Basic generation | `video_generate`, `video_from_image`, `video_f2v`, `video_fusion` |
 | Editing | `video_extend`, `video_expand`, `video_upscale`, `video_mimic` |
@@ -100,7 +111,7 @@ Preserve user-requested characters, styles, references, and audio switches. If a
 
 ## Results and errors
 
-All 23 tools declare an `outputSchema`. Results contain matching JSON text and `structuredContent`. Some clients retain the MCP envelope; others unwrap it. For clients exposing either form, use:
+All 27 tools declare an `outputSchema`. Results contain matching JSON text and `structuredContent`. Some clients retain the MCP envelope; others unwrap it. For clients exposing either form, use:
 
 ```javascript
 const data = result.structuredContent ?? result;

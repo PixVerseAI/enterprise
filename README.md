@@ -8,11 +8,18 @@ https://github.com/user-attachments/assets/defa4254-485b-497d-b55a-5117644019fc
 
 Watch three ways to direct a shot with PixVerse V7 in 100 seconds. The demo pairs simulated agent conversations with three Playground clips.
 
-[Try the CLI](#cli-quick-start) · [Connect MCP](#mcp-quick-start) · [Explore 12 examples](skills/pixverse-api/references/showcase.md) · [Upgrade from 0.8.0](docs/installation.md#upgrade-to-091)
+[Try the CLI](#cli-quick-start) · [Connect MCP](#mcp-quick-start) · [Explore 12 examples](skills/pixverse-api/references/showcase.md) · [Upgrade to 1.0](docs/installation.md#upgrade-to-10)
 
-## What's new in 0.9.1
+## What’s new in 1.0
 
-The CLI now preserves task IDs and submission status if closing the connection fails. It also accepts `V7` and `v7` with the same validation rules.
+CLI `1.0.0` adds `video quote` for credit estimates and `media verify-audio` for audio checks.
+It restores `video mask` and `video swap`. Each step can charge credits. Confirm each action
+separately. Remote MCP releases independently. Refresh the connected server's tool list to check availability.
+
+The [native DeepSeek Harness plugin](plugin/dsh/README.md) installs through a Git-backed
+DSH index and downloads a verified CLI runtime on first use. The plugin is in private
+testing. The Windows x64 runtime has been tested under emulation on Windows 11 Arm.
+Native x64 desktop testing and the public index are still pending.
 
 | Start with | CLI | MCP | Default model |
 |---|---|---|---|
@@ -22,7 +29,7 @@ The CLI now preserves task IDs and submission status if closing the connection f
 | First and last frames | `video f2v` | `video_f2v` | V6 |
 | An existing clip to extend | `video extend` | `video_extend` | V6 |
 
-**Check V7 access before upgrading.** If your account receives `FEATURE_ACCESS_DENIED` for V7, the request stops. To keep a V6 workflow, including negative prompts or multi-clip generation, explicitly set `--model v6` in the CLI or `"model": "v6"` in MCP. See the [upgrade notes](docs/installation.md#upgrade-to-091) for retired commands and how to refresh the shared skill.
+**Check V7 access before upgrading.** If your account receives `FEATURE_ACCESS_DENIED` for V7, the request stops. To keep a V6 workflow, including negative prompts or multi-clip generation, explicitly set `--model v6` in the CLI or `"model": "v6"` in MCP. See the [upgrade notes](docs/installation.md#upgrade-to-10) for retired commands and how to refresh the shared skill.
 
 You can also expand or upscale a shot, add sound, match motion, sync speech, and create avatars or music videos. See the [CLI guide](docs/cli.md) and [MCP guide](docs/mcp.md) for templates, voices, uploads, credits and task status.
 

@@ -1,0 +1,8 @@
+# PixVerse bundle patch: one Host-only plugin row registering PixVerse tools.
+# The API key is never stored here; set it in the panel's Settings view or export
+# PIXVERSE_OPENAPI_KEY before launching DeepSeek Harness.
+- insert:
+    - id: pixverse
+      name: '@pixverse-ai/dsh-pixverse'
+      config:
+        region: global

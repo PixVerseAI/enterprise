@@ -8,11 +8,13 @@ https://github.com/user-attachments/assets/defa4254-485b-497d-b55a-5117644019fc
 
 用 100 秒看懂 PixVerse V7 的三种创作方式。对话界面为模拟演示，三段成片来自 Playground。
 
-[试用 CLI](#cli-快速开始) · [接入 MCP](#mcp-快速开始) · [浏览 12 个示例](skills/pixverse-api/references/showcase.md) · [从 0.8.0 升级](docs/installation.md#upgrade-to-091)
+[试用 CLI](#cli-快速开始) · [接入 MCP](#mcp-快速开始) · [浏览 12 个示例](skills/pixverse-api/references/showcase.md) · [升级至 1.0](docs/installation.md#upgrade-to-10)
 
-## 0.9.1 版本更新
+## 1.0 新特性
 
-CLI 在关闭连接时遇到异常，仍会保留已返回的任务 ID 和提交状态。`V7` 和 `v7` 现在使用相同的参数校验规则。
+CLI `1.0.0` 新增 `video quote` 费用预估和 `media verify-audio` 音频校验，恢复 `video mask` 选遮罩和 `video swap` 主体替换。后两步可分别扣费，调用前请逐步确认。远程 MCP 独立发布，请刷新工具列表确认当前可用能力。
+
+[DeepSeek Harness 原生插件](plugin/dsh/README.md)通过 DSH「发现」中的自定义索引安装和更新，首次使用时从 GitHub Release 下载并校验对应平台的 CLI 运行时。插件仍在内部测试，公开索引尚未发布。Windows x64 运行包已在 Windows 11 ARM64 的兼容层完成测试，原生 x64 桌面验收待完成。
 
 | 创作方式 | CLI | MCP | 默认模型 |
 |---|---|---|---|
@@ -22,7 +24,7 @@ CLI 在关闭连接时遇到异常，仍会保留已返回的任务 ID 和提交
 | 首尾帧 | `video f2v` | `video_f2v` | V6 |
 | 视频续写 | `video extend` | `video_extend` | V6 |
 
-**升级前请确认账号有 V7 权限。** 如果 V7 请求返回 `FEATURE_ACCESS_DENIED`，系统会停止，不会自动切换模型重试。要沿用负向提示词、多镜头等 V6 设置，请在 CLI 显式传入 `--model v6`，或在 MCP 中指定 `"model": "v6"`。已移除的命令和共享 Skill 更新方法见[升级说明](docs/installation.md#upgrade-to-091)（英文）。
+**升级前请确认账号有 V7 权限。** 如果 V7 请求返回 `FEATURE_ACCESS_DENIED`，系统会停止，不会自动切换模型重试。要沿用负向提示词、多镜头等 V6 设置，请在 CLI 显式传入 `--model v6`，或在 MCP 中指定 `"model": "v6"`。已移除的命令和共享 Skill 更新方法见[升级说明](docs/installation.md#upgrade-to-10)（英文）。
 
 还支持视频扩画、超分、音效、动作模仿、口型同步、数字人和音乐视频。模板、音色、素材上传、积分和任务查询见 [CLI 指南](docs/cli.md)和 [MCP 指南](docs/mcp.md)。
 

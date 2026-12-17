@@ -13,6 +13,9 @@ Read the subcommand's `--help` first. Put global `--region`, `--json`, and `--ti
 
 ## Choose a command
 
+- Use `media verify-audio` for an optional uploaded audio check. Estimate and confirm `video mask` and `video swap` separately. Preserve the selected mask string and its keyframe, including zero.
+
+- Estimate credits with `video quote` using the exact planned inputs, including V7 Fusion video references. A quote never submits a task or grants permission to spend credits.
 - Balance/uploads: `account balance`, `image upload`, and `media upload`. Upload with exactly one of `--file` or `--url`. URLs must use HTTPS with the default port or port 443, without embedded credentials, fragments, or whitespace. Vendor domains are not restricted.
 - Usage: `account usage` queries consumption/refund entries for the current key. Supply start-time/end-time on the first page; timestamps use UTC+8 for `cn` and UTC for `global`, with an inclusive start and exclusive end. Platform validates the date ordering and time window. Repeat creation-type/credits-status as needed, request one page at a time, and pass only the unchanged cursor for subsequent pages.
 - Video templates: `template list` queries video templates and supports template-id/mode/page/page-size. `template generate --id` reads metadata before submitting and supports video-only outputs. Standard templates require model/duration/quality and one image or ordered repeated img-id values. Workflows use repeated input JSON objects, each with input_key and exactly one of text/img_id/video_media_id/source_video_id/audio_media_id. Platform validates text defaults and dynamic input_limit rules. Query available templates first, do not invent node keys, and do not fall back across regions.

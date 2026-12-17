@@ -20,10 +20,42 @@ pixverse-api video from-image --help
 
 Examples below use placeholder IDs and paths. Replace them with your own resources. Generation commands may consume credits; they are not installation checks.
 
+## Estimate credits
+
+`video quote` only requests an estimate. It never submits a generation or selects a mask.
+The returned `Resp.credits` and `Resp.can_generate` describe the estimate and balance check.
+Check generation access separately. Repeat the estimate whenever the inputs change.
+
+```bash
+pixverse-api --json video quote --mode t2v --model v7 --quality 720p --duration 5
+pixverse-api --json video quote --mode fusion --model v7 --quality 720p --duration 5 --video-ref '{"video_media_id":123}'
+pixverse-api --json video quote --mode template --template-id 123
+pixverse-api --json video quote --mode mask --input '{"video_media_id":123}'
+```
+
+Use the exact model, quality, duration and optional audio switch for basic modes.
+Pass both quality and duration for standard video templates and omit both for workflows.
+Extended modes take a JSON object via `--input`. See `video quote --help` for supported modes.
+
+## Verify audio and replace a subject
+
+Run `media verify-audio --audio-media-id <id>` to check existing audio without submitting a music video.
+Both `video mask` and `video swap` can spend credits. Quote each operation and obtain separate
+approval before calling it. The CLI sends a write immediately when invoked. Use one generated
+`--source-video-id` or one uploaded `--video-media-id`. For Swap, pass the returned
+`--keyframe-id` (zero is valid), the selected `--mask-id` as a string including leading zeros,
+and the replacement `--img-id`. Never retry an uncertain write automatically.
+
+LipSync and Avatar accept `--tts-speed` (0.8, 1 or 1.2) and `--subtitle` or `--no-subtitle`.
+MV accepts `--img-ref-name` alongside `--img-id`.
+
 ## Command reference
 
 | Capability | Commands |
 |---|---|
+| Credit estimate | `video quote` |
+| Uploaded audio validation | `media verify-audio` |
+| Paid subject replacement | `video mask`, `video swap` |
 | Account and assets | `account balance`, `account usage`, `image upload`, `media upload` |
 | Basic generation | `video generate`, `video from-image`, `video f2v`, `video fusion` |
 | Editing and effects | `video extend`, `expand`, `upscale`, `sound-effect`, `mimic` |
@@ -119,7 +151,7 @@ pixverse-api agent mv --audio-media-id 41 --img-id 11 --mv-style Custom --preser
 ```
 
 
-MV exposes only `vibe_mv_v3_custom`, without an arbitrary type override. Upload audio and submit MV directly; audio validation is asynchronous in the supported backend. There is no separate `media verify-audio` step. Accepted submission does not prove moderation or generation succeeded.
+MV exposes only `vibe_mv_v3_custom`, without an arbitrary type override. Upload audio and submit MV directly; audio validation is asynchronous in the supported backend. The optional `media verify-audio` check is independent of submission. Accepted submission does not prove moderation or generation succeeded.
 
 MV accepts at most one character image and one style image. Style images are Custom-only, and Custom requires at least one image reference. Optional fields include `--mv-prompt`, `--music-style`, `--lyric-text`, `--caption`, `--lip-sync`, and `--preserve-outfit`, with explicit false values preserved. Platform validates current styles, audio duration, permissions, and moderation.
 

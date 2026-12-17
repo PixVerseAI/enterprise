@@ -7,18 +7,21 @@
 | Request to your assistant | Installation |
 |---|---|
 | Install the repository, project, plugin, or CLI | CLI + shared `pixverse-api` skill |
+| Specifically install the native DSH plugin | [Private DSH bundle](../plugin/dsh/README.md) with a pinned runtime. No global CLI or MCP setup. |
 | Install or connect MCP | Remote MCP + shared `pixverse-api` skill |
 | Install both CLI and MCP | Both integrations + one shared skill |
 
 The shared skill guides either CLI or MCP use. The bundled `cli/skills/SKILL.md`, named `pixverse-api-cli`, is a CLI-specific reference and does not replace the shared skill. Reading or developing this repository does not itself request installation. See [agent instructions](../AGENTS.md) for the full installation contract.
 
-## Upgrade to 0.9.1
+## Upgrade to 1.0
 
-If you already use 0.9.0, update the CLI from this checkout. The remote MCP service is updated separately.
+This checkout contains CLI 1.0.0. If you are upgrading from
+[v0.9.1](https://github.com/PixVerseAI/enterprise/releases/tag/v0.9.1), follow the steps below.
+The remote MCP service and the private DSH plugin have separate release schedules.
 
 Start from a fresh checkout of this version. Review any local changes to your installed `pixverse-api` skill and MCP connection first. Keep the same client, region and profile flags you used for installation.
 
-- For CLI users, run `python3 scripts/install.py --replace` and confirm `pixverse-api --version` reports `0.9.1`.
+- For CLI users, run `python3 scripts/install.py --replace` and confirm `pixverse-api --version` reports `1.0.0`.
 - If your remote MCP connection already works, keep it. To refresh only the shared skill, run `python3 scripts/install_skill.py` with your original client selection. Review any differences before adding `--replace`.
 - To reconfigure MCP, back up your client settings and run `python3 scripts/install_mcp.py` with the original client, profile and region (add `--region cn` for China). Use `--replace` only if you intend to overwrite the existing connection and skill.
 - Start a new session, load the updated skill and refresh the MCP tool list if connected. Existing sessions may still show retired tools.
@@ -33,8 +36,12 @@ Remove calls to these retired commands from existing scripts and tool allowlists
 |---|---|
 | `video restyle`, `video restyle-list` | `video_restyle`, `video_restyle_list` |
 | `video multi-transition` | `video_multi_transition` |
-| `video modify`, `video mask`, `video swap` | `video_modify`, `video_mask`, `video_swap` |
+| `video modify` | `video_modify` |
 | `agent ecommerce-native`, `agent ecommerce-template` | `agent_ecommerce_native`, `agent_ecommerce_template` |
+
+CLI 1.0 restores Mask and Swap. Each can charge credits.
+Check the installed CLI help and refresh the MCP tool list before use. An older deployment may still
+lack these operations, credit estimates or optional audio verification.
 
 ## Install CLI and skill
 

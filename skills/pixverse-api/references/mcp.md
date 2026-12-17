@@ -9,6 +9,8 @@ Discover tools from the current client's connected services. Read the descriptio
 | Goal | MCP tool names without client prefixes |
 |---|---|
 | Balance and usage | `account_balance`, `account_usage` |
+| Estimate credits and check audio | `video_quote`, `media_verify_audio` |
+| Paid subject replacement | `video_mask`, `video_swap` |
 | Image, video, and audio uploads | `image_upload`, `media_upload` |
 | Basic generation | `video_generate`, `video_from_image`, `video_f2v`, `video_fusion` |
 | Editing | `video_extend`, `video_expand`, `video_upscale`, `video_mimic` |
@@ -35,6 +37,7 @@ Legacy Omni video uses `model=v6`, `reference_mode=omni` and `duration=0`.
 
 - The client supplies business authentication through request headers; client examples use `PIXVERSE_OPENAPI_KEY`. Do not put keys in tool business arguments, read authentication files, or ask the model to transfer authentication headers.
 - The current upload tools accept a fetchable HTTPS `url`. A local file path is not a URL. Obtain a usable link through an upload method explicitly authorized by the user, or ask for a link. Do not make the CLI a prerequisite for MCP.
+- Estimate each paid step with `video_quote`. Ask separately before `video_mask` and `video_swap`. Keep the selected `mask_id` as a string and preserve a zero `keyframe_id`. Use `media_verify_audio` for a standalone audio check.
 - Use the schema's original field names rather than CLI `--option` names. For example, Avatar and LipSync use `tts_speaker_id` and `tts_content`; MV characters use `img_id` and creative instructions use `mv_prompt`.
 - Query metadata with `template_list(template_ids=[...])`. Query a standard template's returned `video_id` with `video_get`; query a workflow's returned `task_id` with `template_get`. These ID types are not interchangeable.
 - Use `speaker_type` and `scene` with `voice_list` to find suitable voices. For custom voices, use the `speaker_id` returned by voice creation in subsequent TTS requests.
