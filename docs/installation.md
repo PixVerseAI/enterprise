@@ -12,15 +12,20 @@
 
 The shared skill guides either CLI or MCP use. The bundled `cli/skills/SKILL.md`, named `pixverse-api-cli`, is a CLI-specific reference and does not replace the shared skill. Reading or developing this repository does not itself request installation. See [agent instructions](../AGENTS.md) for the full installation contract.
 
-## Upgrade to 0.9.0
+## Upgrade to 0.9.1
+
+If you already use 0.9.0, update the CLI from this checkout. The remote MCP service is updated separately.
 
 Start from a fresh checkout of this version. Review any local changes to your installed `pixverse-api` skill and MCP connection first. Keep the same client, region and profile flags you used for installation.
 
-- For CLI users, run `python3 scripts/install.py --replace` and confirm `pixverse-api --version` reports `0.9.0`.
-- For remote MCP users, run `python3 scripts/install_mcp.py --replace` with the original service choice (add `--region cn` for China). Check the endpoint before replacing a connection.
+- For CLI users, run `python3 scripts/install.py --replace` and confirm `pixverse-api --version` reports `0.9.1`.
+- If your remote MCP connection already works, keep it. To refresh only the shared skill, run `python3 scripts/install_skill.py` with your original client selection. Review any differences before adding `--replace`.
+- To reconfigure MCP, back up your client settings and run `python3 scripts/install_mcp.py` with the original client, profile and region (add `--region cn` for China). Use `--replace` only if you intend to overwrite the existing connection and skill.
 - Start a new session, load the updated skill and refresh the MCP tool list if connected. Existing sessions may still show retired tools.
 
-Text, single-image and Fusion requests now default to V7. To keep a V6 workflow, explicitly set `--model v6` or `"model": "v6"` before submitting. This also applies to scripts that use V6-only options. First/last frames and extension still default to V6. A denied V7 request stops without a second submission.
+For JSON requests, send integer fields as whole numbers without a decimal point. For example, use `{"video_id": 123}`. The updated validators reject `{"video_id": 123.0}`, including when looking up older tasks.
+
+Since 0.9.0, text, single-image and Fusion requests default to V7. To keep a V6 workflow, explicitly set `--model v6` or `"model": "v6"` before submitting. This also applies to scripts that use V6-only options. First/last frames and extension still default to V6. A denied V7 request stops without a second submission.
 
 Remove calls to these retired commands from existing scripts and tool allowlists before upgrading. The two ecommerce commands and their corresponding tools are separate from music video generation, which remains available.
 

@@ -9,6 +9,40 @@ import pytest
 from cli.protocol import SCHEMAS
 
 
+@pytest.mark.parametrize("outcome", ["accepted", "rejected", "unknown"])
+def test_close_failure_preserves_submission(invoke, monkeypatch, outcome):
+    def fail_close(self):
+        raise OSError("cleanup failed")
+
+    monkeypatch.setattr(httpx.MockTransport, "close", fail_close)
+    response = {
+        "accepted": {"ErrCode": 0, "Resp": {"video_id": 123}},
+        "rejected": {"ErrCode": 4001, "Error": {"Type": "FEATURE_ACCESS_DENIED"}},
+        "unknown": {"ErrCode": 0, "Resp": {}},
+    }[outcome]
+    result, calls = invoke(["--json", "video", "generate", "--model", " V7 ",
+                            "--prompt", " test "], response)
+    assert len(calls) == 1
+    data = body(result)
+    assert data["submission_state"] == outcome
+    assert json.loads(calls[0].content)["model"] == "v7"
+    if outcome == "accepted":
+        assert data["response"]["Resp"]["video_id"] == 123
+    elif outcome == "rejected":
+        assert "--model v6" in data["error"]["hint"]
+    else:
+        assert data["error"]["trace_id"]
+
+
+@pytest.mark.parametrize("model", ["V7", " GaZe "])
+def test_model_case_cannot_bypass_v7_rules(invoke, model):
+    for args in [["generate", "--quality", "540p"], ["from-image", "--img-id", "2",
+                  "--duration", "1"], ["fusion", "--img-id", "2", "--negative-prompt", "x"],
+                 ["extend", "--source-video-id", "1"]]:
+        result, calls = invoke(["--json", "video", *args, "--model", model, "--prompt", "test"])
+        assert result.exit_code == 2 and not calls
+
+
 def body(result):
     return json.loads(result.stdout if result.stdout else result.stderr)
 

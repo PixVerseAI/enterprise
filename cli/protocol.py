@@ -142,7 +142,8 @@ def normalize_generation(name, arguments, region):
                          code="FIELD_COMBINATION")
     model = arguments.get("model")
     if isinstance(model, str):
-        arguments["model"] = model.strip()
+        model = model.strip()
+        arguments["model"] = model.lower() if model.lower() in ("v7", "gaze") else model
         if not arguments["model"]:
             raise InputError("模型名称不能为空。", ("model",), code="FIELD_FORMAT")
     if name in V7_TOOLS and arguments.get("model", "v7") in ("v7", "gaze"):
@@ -157,7 +158,7 @@ def add_access_hint(name, arguments, detail):
     model = arguments.get("model", "v7")
     response = detail.get("response")
     error = response.get("Error") if isinstance(response, dict) else None
-    if (isinstance(model, str) and model.strip() in ("v7", "gaze")
+    if (isinstance(model, str) and model.strip().lower() in ("v7", "gaze")
             and isinstance(error, dict) and error.get("Type") == "FEATURE_ACCESS_DENIED"):
         detail["hint"] = (
             "请确认当前账号已开通 V7。未自动切换或重试。"
@@ -219,9 +220,7 @@ def validate(validator, arguments):
 def validators(schemas):
     """为全部工具编译公开协议，启用字段格式检查。"""
     return {
-        name: (WireValidator if name in V7_TOOLS else Draft202012Validator)(
-            schema, format_checker=FORMATS
-        )
+        name: WireValidator(schema, format_checker=FORMATS)
         for name, schema in schemas.items()
     }
 

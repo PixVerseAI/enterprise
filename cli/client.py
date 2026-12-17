@@ -2,6 +2,7 @@
 
 import mimetypes
 import re
+from contextlib import suppress
 from pathlib import Path
 from uuid import uuid4
 
@@ -98,7 +99,9 @@ class PlatformClient:
         return self
 
     def __exit__(self, *_):
-        self.http.close()
+        # 清理异常不能覆盖已返回的任务 ID 或原请求异常。
+        with suppress(Exception):
+            self.http.close()
 
     def request(self, method, path, *, allow_empty_resp=False, **kwargs):
         """共用响应校验；仅明确声明的空结果接口允许Resp为null。"""

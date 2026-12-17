@@ -8,9 +8,11 @@ https://github.com/user-attachments/assets/defa4254-485b-497d-b55a-5117644019fc
 
 Watch three ways to direct a shot with PixVerse V7 in 100 seconds. The demo pairs simulated agent conversations with three Playground clips.
 
-[Try the CLI](#cli-quick-start) · [Connect MCP](#mcp-quick-start) · [Explore 12 examples](skills/pixverse-api/references/showcase.md) · [Upgrade from 0.8.0](docs/installation.md#upgrade-to-090)
+[Try the CLI](#cli-quick-start) · [Connect MCP](#mcp-quick-start) · [Explore 12 examples](skills/pixverse-api/references/showcase.md) · [Upgrade from 0.8.0](docs/installation.md#upgrade-to-091)
 
-## What's new in 0.9.0
+## What's new in 0.9.1
+
+The CLI now preserves task IDs and submission status if closing the connection fails. It also accepts `V7` and `v7` with the same validation rules.
 
 | Start with | CLI | MCP | Default model |
 |---|---|---|---|
@@ -20,7 +22,7 @@ Watch three ways to direct a shot with PixVerse V7 in 100 seconds. The demo pair
 | First and last frames | `video f2v` | `video_f2v` | V6 |
 | An existing clip to extend | `video extend` | `video_extend` | V6 |
 
-**Check V7 access before upgrading.** If your account receives `FEATURE_ACCESS_DENIED` for V7, the request stops. To keep a V6 workflow, including negative prompts or multi-clip generation, explicitly set `--model v6` in the CLI or `"model": "v6"` in MCP. See the [upgrade notes](docs/installation.md#upgrade-to-090) for retired commands and how to refresh the shared skill.
+**Check V7 access before upgrading.** If your account receives `FEATURE_ACCESS_DENIED` for V7, the request stops. To keep a V6 workflow, including negative prompts or multi-clip generation, explicitly set `--model v6` in the CLI or `"model": "v6"` in MCP. See the [upgrade notes](docs/installation.md#upgrade-to-091) for retired commands and how to refresh the shared skill.
 
 You can also expand or upscale a shot, add sound, match motion, sync speech, and create avatars or music videos. See the [CLI guide](docs/cli.md) and [MCP guide](docs/mcp.md) for templates, voices, uploads, credits and task status.
 
