@@ -23,6 +23,16 @@ def reply(self, request):
     if path.endswith("/balance"):
         body = {"account_id": 12, "credit_package": 321}
     elif path.endswith("/quote"):
+        data = json.loads(request.content)
+        if "/avatar/" in path and "audio_media_id" not in data:
+            speech = data["lip_sync_tts_content"]
+            assert speech == speech.strip() and 30 <= len(speech) <= 200
+        if data.get("template_id") == 13 and data.get("duration") != 13:
+            return httpx.Response(200, json={
+                "ErrCode": 400017,
+                "ErrMsg": "Field 'duration' must match a supported request duration.",
+                "Error": {"Type": "FIELD_VALUE_INVALID", "Message": "Contact support."},
+            })
         body = {"credits": 5, "can_generate": True}
     elif path.endswith("/verification"):
         body = None
@@ -36,7 +46,10 @@ def reply(self, request):
         body = {"media_id": 6, "media_type": "audio" if b".mp3" in request.content else "video"}
     elif path.endswith("/templates/list"):
         body = {"effect_items": [
-            {"template_id": 7, "type": 1, "template_mode": "standard", "effect_type": "1"},
+            {"template_id": 7, "type": 1, "template_mode": "standard", "effect_type": "1",
+             "effect_length": [5]},
+            {"template_id": 13, "type": 1, "template_mode": "standard", "effect_type": "1",
+             "effect_length": [13]},
             {"template_id": 8, "type": 1, "template_mode": "workflow",
              "outputs": [{"content_type": "video"}]},
         ]}
@@ -60,10 +73,15 @@ def reply(self, request):
         elif path.endswith("/52"):
             body["credits"] = 0
     elif "/tts_speaker" in path:
-        body = {"speaker_id": "custom_demo", "total": 2, "data": [
-            {"speaker_id": "voice_1", "name": "Lyan", "speaker_type": "system"},
-            {"speaker_id": "voice_2", "name": "Jessica Anne Bogart", "speaker_type": "system"},
-        ]}
+        # A duplicated name across pages must not be selectable even with different IDs.
+        rows = [
+            {"speaker_id": "voice_1", "name": "Sia", "speaker_type": "system"},
+            {"speaker_id": "voice_2", "name": "Duplicate", "speaker_type": "system"},
+            {"speaker_id": "voice_3", "name": " Duplicate ", "speaker_type": "custom"},
+            {"speaker_id": "voice_4", "name": "Other", "speaker_type": "system"},
+        ]
+        second = request.url.params.get("page_num") == "2"
+        body = {"speaker_id": "custom_demo", "total": 4, "data": rows[2:] if second else rows[:2]}
     else:
         raise AssertionError("Unexpected operation")
     return httpx.Response(200, json={"ErrCode": 0, "Resp": body})

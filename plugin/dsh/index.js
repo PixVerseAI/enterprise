@@ -239,16 +239,25 @@ async function callCli(config, operation, params, signal, connection, attachment
   if (!result.ok) {
     const detail = result.error
     const code = detail.response?.ErrCode ?? detail.code
-    const message = String(code) === '500044'
-      ? '当前并发已满，请在任务记录中查看进行中的任务，待任务结束后再单独发起并确认。'
-      : String(code) === '400012' && operation === 'template_generate'
-        ? '模板请求返回账号错误。请核对当前区域、账号及模板权限，保留追踪号供排查。'
-        : detail.message ?? 'PixVerse CLI rejected the request'
+    // The structured message can be generic even when ErrMsg identifies duration.
+    const durationError = operation === 'video_quote' && params.mode === 'template' &&
+      String(code) === '400017' && (detail.response?.Error?.Param?.Fields?.includes?.('duration') ||
+        /\bduration\b/i.test(detail.response?.ErrMsg ?? ''))
+    let message = detail.message ?? 'PixVerse CLI rejected the request'
+    if (durationError) {
+      message = '模板不支持当前时长，请调整后重新报价'
+    } else if (String(code) === '500044') {
+      message = '当前并发已满，请在任务记录中查看进行中的任务，待任务结束后再单独发起并确认。'
+    } else if (String(code) === '400012' && operation === 'template_generate') {
+      message = '模板请求返回账号错误。请核对当前区域、账号及模板权限，保留追踪号供排查。'
+    }
     const warning = !approved && detail.submission_state === 'unknown' ? ' · 受理结果未知，请核对，勿重复操作' : ''
-    throw new PlatformError(message + warning, {
+    const failure = new PlatformError(message + warning, {
       code, traceId: detail.trace_id, status: detail.http_status,
       submissionState: detail.submission_state, stage: detail.stage,
     })
+    if (durationError) failure.field = 'duration'
+    throw failure
   }
   return { payload: result.response, traceId: result.trace_id, status: result.http_status }
 }
@@ -454,7 +463,14 @@ async function apiQuote(config, quote, signal, connection) {
     generate_audio_switch: quote.generateAudio,
     template_id: quote.templateId,
   })
-  const { payload, traceId } = await callCli(config, 'video_quote', body, signal, connection)
+  const { payload, traceId } = await callCli(config, 'video_quote', body, signal, connection).catch(async error => {
+    if (error.field === 'duration' && quote.templateId) {
+      // effect_length describes the output. It is not an exhaustive list of accepted inputs.
+      const lengths = quote.effectLength ?? await templateLengths(config, quote.templateId, signal, connection).catch(() => [])
+      if (lengths.length) error.message = '模板 ' + quote.templateId + ' 标注时长 ' + lengths.join('/') + ' 秒。' + error.message
+    }
+    throw error
+  })
   const value = resp(payload)
   return { credits: value.credits, can_generate: value.can_generate, traceId }
 }
@@ -874,43 +890,49 @@ function validateScenarioRecipe(recipe, scenario, materials) {
   if (!valid) throw new PreflightError('RECIPE_UNSUPPORTED', '示例固定素材或参数无效，未提交')
 }
 
-async function resolveRecipeSpeaker(config, recipe, connection, signal) {
-  const normalizeName = name => name.normalize('NFC').trim()
-  const speakerName = normalizeName(recipe.speaker)
-  const unavailable = () => new PreflightError('RECIPE_SPEAKER_UNAVAILABLE',
-    `当前区域和账号无法确认唯一的音色「${recipe.speaker}」，未提交。`)
-  let total
-  let seen = 0
-  const matches = []
+const voiceName = value => typeof value === 'string' ? value.normalize('NFC').trim() : ''
+
+// The card stores a name. Only expose names that resolve to exactly one speaker across all pages.
+async function sceneVoices(config, scene, connection, signal) {
+  const unique = new Map()
+  let total, seen = 0
   for (let page = 1; page <= 100; page++) {
     ensureRecipeLive(signal)
     ensureRecipeConnection(connection, await platformConnection(config))
-    let response
-    try {
-      response = await queryVoicePage(config, { page, pageSize: 100, scene: recipe.speakerScene }, signal, connection)
-    } catch {
-      ensureRecipeLive(signal)
-      throw unavailable()
-    }
-    const body = resp(response.payload)
-    if (response.payload?.ErrCode !== 0 || !Number.isSafeInteger(body.total) || body.total < 0
-      || (total !== undefined && total !== body.total) || !Array.isArray(body.data)) throw unavailable()
+    const { payload } = await queryVoicePage(config, { page, pageSize: 100, scene }, signal, connection)
+    const body = resp(payload)
+    if (payload?.ErrCode !== 0 || !Number.isSafeInteger(body.total) || body.total < 0 ||
+        (total !== undefined && total !== body.total) || !Array.isArray(body.data)) break
     total = body.total
     for (const voice of body.data) {
-      if (typeof voice?.name !== 'string' || normalizeName(voice.name) !== speakerName) continue
-      if(recipe.speechLength>200 && voice.speaker_type!=='custom') throw new PreflightError('SPEECH_LIMIT','当前音色台词上限 200 字，未提交')
+      const name = voiceName(voice?.name)
+      if (!name) continue
       const id = voice.speaker_id
-      if (typeof id !== 'string' || id.trim() === '') throw unavailable()
-      matches.push(id)
+      unique.set(name, unique.has(name) || typeof id !== 'string' || !id.trim()
+        ? null : { name, id, type: voice.speaker_type })
     }
     seen += body.data.length
-    if (seen >= total) {
-      if (seen !== total || matches.length !== 1) throw unavailable()
-      return matches[0]
-    }
-    if (body.data.length === 0) throw unavailable()
+    if (seen === total) return [...unique.values()].filter(Boolean)
+    if (!body.data.length || seen > total) break
   }
-  throw unavailable()
+  throw new PreflightError('RECIPE_SPEAKER_UNAVAILABLE', '音色列表不完整，请刷新后重试，未提交。')
+}
+
+async function resolveRecipeSpeaker(config, recipe, connection, signal) {
+  const voices = await sceneVoices(config, recipe.speakerScene, connection, signal)
+  const match = voices.find(v => v.name === voiceName(recipe.speaker))
+  if (!match) throw new PreflightError('RECIPE_SPEAKER_UNAVAILABLE',
+    '当前区域未找到唯一可用的音色，请在创作卡选择其他音色或上传配音，未提交。')
+  if (recipe.speechLength > 200 && match.type !== 'custom') {
+    throw new PreflightError('SPEECH_LIMIT', '当前音色台词上限 200 字，未提交')
+  }
+  return match.id
+}
+
+function validateAvatarSpeech(text) {
+  const length = Array.from(text ?? '').length
+  if (length < 30 || length > 200) throw new PreflightError('SPEECH_LIMIT',
+    '图片数字人文字配音需要 30–200 字，当前 ' + length + ' 字，未提交。')
 }
 
 async function verifyRecipeAudio(config, audioMediaId, connection, signal) {
@@ -1036,8 +1058,7 @@ async function executeRecreateRecipe(ctx, config, args, exec, record) {
     materials = recipe.materials
     if(recipe.speakerScene){
       recipe.speechLength=Array.from(prompt).length
-      const limit=recipe.mode==='avatar'?200:1000
-      cardCheck(recipe.speechLength<=limit,'台词长度超过 '+limit+' 字')
+      if (recipe.mode === 'lipsync') cardCheck(recipe.speechLength <= 1000, '台词长度超过 1000 字')
     }
     if (['lipsync','avatar'].includes(recipe.mode))cardCheck(recipe.extra.audioFile?!prompt:!!prompt,'请选择文字或音频配音')
     if (recipe.mode==='fusion') {
@@ -1066,6 +1087,7 @@ async function executeRecreateRecipe(ctx, config, args, exec, record) {
       }
     }
   }
+  if (recipe.mode === 'avatar' && !recipe.extra?.audioFile) validateAvatarSpeech(prompt)
   const speakerId = recipe.speakerScene ? await resolveRecipeSpeaker(config, recipe, connection, exec.signal) : undefined
   const ids = await uploadRecipeMaterials(config, materials, connection, exec.signal)
   const readable={text:'文生视频',image:'图生视频',first_last:'首尾帧',fusion:'多参考图',extend:'视频延长',expand:'视频扩幅',upscale:'视频超分',mimic:'动作模仿',sound:'音效生成',lipsync:'视频口播',avatar:'图片数字人',musicMv:'音乐 MV',swap:'主体替换'}
@@ -1217,13 +1239,22 @@ function inferIdType(entry) {
   return 'video'
 }
 
-async function apiTemplateList(config, options, signal) {
+async function apiTemplateList(config, options, signal, connection) {
   const { payload, traceId } = await callCli(config, 'template_list', {
     template_id: options.templateIds, mode: options.mode, page: options.page, page_size: options.pageSize,
-  }, signal)
+  }, signal, connection)
   const items = resp(payload).effect_items
   if (!Array.isArray(items)) throw new PlatformError('template list response carried no effect_items')
   return { items, traceId }
+}
+
+function listedLengths(item) {
+  return Array.isArray(item?.effect_length) ? item.effect_length.map(Number).filter(n => Number.isSafeInteger(n) && n > 0) : []
+}
+
+async function templateLengths(config, id, signal, connection) {
+  const { items } = await apiTemplateList(config, { templateIds: [id], pageSize: 10 }, signal, connection)
+  return listedLengths(items.find(item => Number(item.template_id) === id && item.template_mode === 'standard'))
 }
 
 function normalizeTemplate(item) {
@@ -1323,6 +1354,7 @@ async function apiTemplateGenerate(config, args, signal, confirm) {
   const quote = {
     mode: 'template',
     templateId: args.templateId,
+    effectLength: listedLengths(item),
     ...(isVideoTemplate ? { quality: args.quality ?? '720p', duration: args.duration ?? 5 } : {}),
   }
   if (confirm) {
@@ -1469,7 +1501,7 @@ function avatarPayload(args) {
     quality: args.quality ?? '720p',
     audio_media_id: args.audioMediaId,
     lip_sync_tts_speaker_id: args.lipSyncTTSSpeakerId || undefined,
-    lip_sync_tts_content: args.lipSyncTTSContent || undefined,
+    lip_sync_tts_content: args.lipSyncTTSContent?.trim() || undefined,
     lip_sync_tts_speed: args.lipSyncTTSSpeed,
     subtitle: args.subtitle,
     webhook_id: args.webhookId,
@@ -1982,7 +2014,7 @@ async function legacyInstall() {
 }
 
 // 面板仅能查询运行状态或重试初始化，不能借此触发生成。
-function startBridge(ctx, config, history, ready) {
+function startBridge(ctx, config, history, ready, voiceState) {
   const legacy = legacyInstall()
   const verifyLatest = legacyLookup(config, history)
   const clientLogs = []
@@ -1995,7 +2027,7 @@ function startBridge(ctx, config, history, ready) {
     status, headers: { 'cache-control': 'no-store' },
   })
   const routes = {
-    'card-voices': ['GET'], 'card-asset': ['POST'], state: ['GET'],
+    'card-template': ['GET'], 'card-voices': ['GET'], 'card-asset': ['POST'], state: ['GET'],
     runtime: ['GET', 'POST'],
     key: ['GET', 'POST', 'DELETE'], region: ['POST'], log: ['GET', 'POST'],
     client: ['GET'], showcase: ['GET'], refresh: ['POST'],
@@ -2020,11 +2052,33 @@ function startBridge(ctx, config, history, ready) {
         }
         return reply(200, runtimeStatus())
       }
+      if (url.pathname === '/api/pixverse/card-template' && req.method === 'GET') {
+        const id = Number(url.searchParams.get('id'))
+        const duration = Number(url.searchParams.get('duration'))
+        const quality = url.searchParams.get('quality')
+        if (!Number.isSafeInteger(id) || id < 1 || !Number.isInteger(duration) ||
+            duration < 1 || duration > 15 || !QUALITIES.includes(quality)) return reply(400, {})
+        const connection = await platformConnection(config)
+        const durations = await templateLengths(config, id, req.signal, connection)
+        // A 5s catalog entry can also accept 8s. Block only an explicit duration rejection.
+        let invalidDuration = false
+        if (durations.length && !durations.includes(duration)) {
+          try {
+            await apiQuote(config, { mode: 'template', templateId: id, duration, quality, effectLength: durations },
+              req.signal, connection)
+          } catch (error) {
+            if (error.field !== 'duration') throw error
+            invalidDuration = true
+          }
+        }
+        return reply(200, { durations, invalidDuration, scope: cardScope(connection) })
+      }
       if (url.pathname === '/api/pixverse/card-voices' && req.method === 'GET') {
         const scene=url.searchParams.get('scene')
         if(!['avatar','lip_sync'].includes(scene))return reply(400,{})
-        const {voices}=await apiVoiceList(config,{scene,pageSize:100})
-        return reply(200,{voices:voices.filter(v=>v.name).map(({name,type})=>({name,type}))})
+        const connection = await platformConnection(config)
+        const voices = await sceneVoices(config, scene, connection, req.signal)
+        return reply(200, { scope: cardScope(connection), voices: voices.map(({name,type}) => ({name,type})) })
       }
       if (url.pathname === '/api/pixverse/card-asset' && req.method === 'POST') {
         return await stageFile(req,config,reply)
@@ -2057,6 +2111,7 @@ function startBridge(ctx, config, history, ready) {
           account: summary.account,
           accountError: summary.error,
           runtime: runtimeStatus(), legacyInstall: await legacy,
+          voiceRevision: voiceState.revision,
           cardScope: key.configured && owner?.scope ? createHash('sha256').update('card-v1:'+owner.scope).digest('hex').slice(0,20) : undefined,
           key, checkingHistory, historyAccountId: owner?.accountId,
         })
@@ -2173,8 +2228,9 @@ export function apply(ctx, rawConfig = {}) {
   const config = normalizeConfig(rawConfig)
   const history = createHistory(config)
   const ready = history.load()
+  const voiceState = { revision: 0 }
   if (config.enablePanel) {
-    ctx.inject(['connection'], scope => startBridge(scope, config, history, ready))
+    ctx.inject(['connection'], scope => startBridge(scope, config, history, ready, voiceState))
   }
 
   // One routing rule keeps the typed tools and direct CLI use from
@@ -2924,10 +2980,12 @@ export function apply(ctx, rawConfig = {}) {
           submit: () => approval.run(connection, () => apiVoiceCreate(config, { name, audioMediaId }, exec.signal)),
           signal: exec.signal,
         })
+        voiceState.revision++
         return { action: 'create', total: 0, voices: [], speakerId: value.speakerId, deleted: false, traceId: value.traceId }
       }
       if (args.action !== 'delete') throw new Error('Invalid voice action')
       const value = await apiVoiceDelete(config, args.speakerId, exec.signal)
+      voiceState.revision++
       return { action: 'delete', total: 0, voices: [], speakerId: value.speakerId, deleted: true, traceId: value.traceId }
     },
   })
@@ -3022,7 +3080,7 @@ export function apply(ctx, rawConfig = {}) {
       quality: { type: 'string', enum: QUALITIES, description: 'Output resolution.' },
       audioMediaId: { type: 'integer', description: 'Uploaded audio media_id for the avatar voice-over. Mutually exclusive with lipSyncTTSSpeakerId+lipSyncTTSContent.' },
       lipSyncTTSSpeakerId: { type: 'string', description: 'TTS speaker id from pixverse_voice list. Discover voices with pixverse_voice action=list.' },
-      lipSyncTTSContent: { type: 'string', description: 'Text for TTS to generate the avatar voice-over. Server enforces a 200-character limit.' },
+      lipSyncTTSContent: { type: 'string', description: 'Text for TTS to generate the avatar voice-over. Use 30–200 characters in all regions.' },
       lipSyncTTSSpeed: { type: 'number', enum: [0.8, 1, 1.2], description: 'TTS speech speed. Ignored when audioMediaId is supplied. Defaults to 1 when omitted.' },
       subtitle: { type: 'boolean', description: 'Enable subtitles for the avatar video.' },
       webhookId: { type: 'string', description: 'Optional webhook id for async callback.' },
@@ -3042,6 +3100,7 @@ export function apply(ctx, rawConfig = {}) {
     async execute(args, exec) {
       const payload = avatarPayload(args)
       const connection = await platformConnection(config)
+      if (payload.audio_media_id === undefined) validateAvatarSpeech(payload.lip_sync_tts_content)
       const value = await runScenarioConfirmed(ctx, config, exec, '图片数字人', connection, 'avatar', payload,
         () => apiSubmit(config, 'video/avatar/generate', payload, exec.signal, connection))
       const { region } = connection

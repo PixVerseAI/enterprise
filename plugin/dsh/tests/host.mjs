@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
-import { readFileSync, mkdtempSync, rmSync } from 'node:fs'
+import { readFileSync, writeFileSync, mkdtempSync, rmSync } from 'node:fs'
 import { runInNewContext } from 'node:vm'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -104,8 +104,13 @@ try {
   await call('avatar', { imageId: 5, audioMediaId: 6, subtitle: true })
   await call('agent', { kind: 'mv', audioMediaId: 6, imageId: 5, caption: false })
   await call('voice', { action: 'list' })
+  assert.equal((await web('state')).voiceRevision, state.voiceRevision)
   await call('voice', { action: 'create', name: 'demo', audioMediaId: 6 })
+  assert.equal((await web('state')).voiceRevision, state.voiceRevision + 1)
   await call('voice', { action: 'delete', speakerId: 'custom_demo' })
+  assert.equal((await web('state')).voiceRevision, state.voiceRevision + 2)
+  await assert.rejects(call('voice', { action: 'delete', speakerId: 'system' }))
+  assert.equal((await web('state')).voiceRevision, state.voiceRevision + 2)
   console.log('Audio, voice and MV OK')
   await call('template', { action: 'list' })
   await call('template', { action: 'generate', templateId: 7, imageIds: [5] })
@@ -122,6 +127,34 @@ try {
   assert.equal((await lookup(52)).credits, 0)
   assert.equal((await lookup(53)).credits, undefined)
   console.log('Standard and workflow templates OK')
+  const beforeChecks = asks
+  const voices = await web('card-voices?scene=avatar')
+  assert.equal(voices.scope, state.cardScope)
+  assert.deepEqual(voices.voices.map(v => v.name), ['Sia', 'Other'])
+  const checkDuration = (id, duration) => web('card-template?id='+id+'&quality=720p&duration='+duration)
+  const fixed = await checkDuration(13, 5)
+  assert.equal(fixed.invalidDuration, true)
+  assert.deepEqual(fixed.durations, [13])
+  assert.equal((await checkDuration(13, 13)).invalidDuration, false)
+  assert.equal((await checkDuration(7, 8)).invalidDuration, false)
+  await assert.rejects(call('template', { action:'generate', templateId:13, imageIds:[5], duration:5 }),
+    e => e.code === 'QUOTE_FAILED' && /13 秒/.test(e.message) && /trace/.test(e.message))
+  const quote = await call('quote', {tasks:[{mode:'template',templateId:13,quality:'720p',duration:5}]})
+  assert.match(quote.items[0].error, /13 秒/)
+  for (const region of ['global', 'cn']) {
+    writeFileSync(join(storage, 'region'), region)
+    assert.equal((await web('state')).region, region)
+    const avatar = text => call('avatar', { imageId: 5, lipSyncTTSSpeakerId: 'voice_1', lipSyncTTSContent: text })
+    const beforeSpeech = asks
+    for (const length of [1, 29, 201]) {
+      await assert.rejects(avatar('  ' + '🌷'.repeat(length) + '  '), { code: 'SPEECH_LIMIT' })
+    }
+    assert.equal(asks, beforeSpeech)
+    for (const length of [30, 200]) await avatar('  ' + '🌷'.repeat(length) + '  ')
+    assert.equal(asks, beforeSpeech + 2)
+  }
+  assert.equal(asks, beforeChecks + 4)
+  console.log('Scoped voices, duration checks and avatar limits in both regions OK')
   const failure = (state, code) => error => {
     assert.equal(error.detail?.failed?.submissionState, state, error.message)
     assert.equal(error.detail.unknown, state === 'unknown')
@@ -206,6 +239,21 @@ async function exerciseCards(scope) {
       if (code==='00') card.template='7'
       if (!isExample) card.refs = card.refs.map((_,i)=>source+'.'+(i+1))
       if (id==='PV-05') card.options.negative='blur'
+      if (code==='13' || code==='14') {
+        card.prompt = code==='14' ? '春'.repeat(30) : 'Hello'
+        const askCount = asks
+        const send = () => call('recreate_example',{caseId:id},cardText(card))
+        await assert.rejects(send(), {code:'RECIPE_SPEAKER_UNAVAILABLE'})
+        card.options.voice = 'Sia'
+        if (code==='14') {
+          for (const length of [29,201]) {
+            card.prompt = '春'.repeat(length)
+            await assert.rejects(send(), {code:'SPEECH_LIMIT'})
+          }
+          card.prompt = '春'.repeat(isExample ? 30 : 200)
+        }
+        assert.equal(asks,askCount)
+      }
       const before = asks
       console.log('Checking',id)
       const result = await call('recreate_example',{caseId:id},cardText(card))

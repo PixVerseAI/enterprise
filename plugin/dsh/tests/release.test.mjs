@@ -131,3 +131,48 @@ test('index requires a pinned public commit, verified manifests and every asset'
     commit, path: 'plugin/dsh' })
   assert.equal(mock.mock.callCount(), 6)
 })
+
+test('voice selection and avatar limits follow the account, region and input mode', () => {
+  const source = readFileSync(new URL('../client.js', import.meta.url), 'utf8')
+  const rules = runInNewContext(source.slice(source.indexOf('function speechRules('),
+    source.indexOf('function CreationCard(')) + '\nspeechRules')
+  const cn = [{ name: 'Sia', type: 'system' }]
+  const avatar = (length, options = {voice:'Sia'}, region = 'cn', voices = cn) =>
+    rules({code:'14', options}, region, voices, '🌷'.repeat(length) + ' ')
+  assert.equal(avatar(30, {}).voice, null)
+  assert.equal(avatar(30, {}, 'global', [{name:'Jessica Anne Bogart'}]).voice.name, 'Jessica Anne Bogart')
+  assert.equal(avatar(30, {voice:'Sia'}, 'cn', [...cn,...cn]).voice, null)
+  for (const region of ['cn', 'global']) {
+    for (const length of [1, 29, 30, 200, 201]) {
+      assert.equal(avatar(length, undefined, region).invalid, length < 30 || length > 200)
+    }
+    assert.equal(avatar(0, {audioFile:true}, region).invalid, false)
+  }
+  const lip = (text, type) => rules({code:'13',options:{}}, 'cn', [{name:'Lyan',type}], text)
+  assert.equal(lip('短句','system').invalid, false)
+  assert.equal(lip('a'.repeat(201),'system').invalid, true)
+  assert.equal(lip('a'.repeat(1000),'custom').invalid, false)
+  assert.equal(lip('a'.repeat(1001),'custom').invalid, true)
+})
+
+test('loaded voice menu refreshes manually and invalidates on voice changes', () => {
+  const source = readFileSync(new URL('../client.js', import.meta.url), 'utf8')
+  const key = source.slice(source.indexOf('const voiceKey ='), source.indexOf('const currentList = voiceKey'))
+  const row = source.slice(source.indexOf('const voiceRow=()'), source.indexOf('const subtitle=()=>sw'))
+  let attempt = 0
+  const buttons = new Map()
+  const context = {
+    catalog:{voiceRevision:0}, scope:'account', scene:'avatar', wantVoices:true,
+    menu:'voice', voiceState:'ready', voiceName:'Sia', voices:[{name:'Sia'}],
+    h:()=>{}, React:{}, fc:()=>{}, toggle:()=>{}, glyph:()=>{}, tr:(_, en)=>en,
+    btn:(label, action)=>buttons.set(label,action), retry:update=>{attempt=update(attempt)},
+  }
+  const current = () => runInNewContext(key + '\nvoiceKey', {...context, attempt})
+  const initial = current()
+  runInNewContext(row + '\nvoiceRow()', context)
+  buttons.get('Refresh voices')()
+  assert.notEqual(current(), initial)
+  const refreshed = current()
+  context.catalog.voiceRevision++
+  assert.notEqual(current(), refreshed)
+})

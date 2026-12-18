@@ -12,7 +12,7 @@ window.__ModuleLoader__.load({
     }
 
     const BRIDGE = '/api'
-    const CLIENT_VERSION = '1.1.2'
+    const CLIENT_VERSION = '1.1.3'
 
     function report(message) {
       try {
@@ -5497,6 +5497,18 @@ window.__ModuleLoader__.load({
       },[props.sessionId,desk,raw,key,recovered])
       return h(CreationCard,{...props,key:props.sessionId+':'+(desk?.token||recovered?.token||''),desk:desk||recovered||undefined})
     }
+    function speechRules(card, region, voices, text) {
+      const {code,options} = card
+      const active = (code==='13' || code==='14') && !options.audioFile
+      const requested = options.voice ?? (code==='13' ? 'Lyan' : 'Jessica Anne Bogart')
+      const matches = active ? voices.filter(v=>v.name===requested) : []
+      const voice = matches.length===1 ? matches[0] : null
+      const min = code==='14' ? 30 : 1
+      const max = code==='13' && voice?.type==='custom' ? 1000 : 200
+      const length = active ? Array.from(text.trim()).length : 0
+      return {voice, min, max, length, invalid:active && (length<min || length>max)}
+    }
+
     function CreationCard({sessionId,useInput,inputActions,ctx,t,desk}) {
       const edit=desk&&desk.kind!=='new'?{...desk,original:asCard(desk.original)||asCard(desk.text),
         close:()=>release(),update:patch=>{if(patch.state&&current())inputActions.insertText(patch.state.draft,{start:0,end:state.draft.length,draftRev:state.draftRev})}}:null
@@ -5517,7 +5529,8 @@ window.__ModuleLoader__.load({
       const [expanded,expand]=useState(false)
       useEffect(()=>{if(!expanded)setBadSeconds({})},[expanded])
       const shortTarget=useShortSettings(ctx,sessionId,expanded&&!edit)
-      const [voiceState,setVoiceState]=useState('idle')
+      const [voiceList,setVoiceList]=useState(null)
+      const [templateInfo,setTemplateInfo]=useState(null)
       const [attempt,retry]=useState(0)
       const [music,showMusic]=useState(false)
       const [managedRole,setManagedRole]=useState(null)
@@ -5533,7 +5546,6 @@ window.__ModuleLoader__.load({
       const pendingFile=useRef(null)
       const lastPrompt=useRef({})
       const parkedNegative=useRef('')
-      const [voices,setVoices]=useState([])
       const [newName,setName]=useState('')
       const [renaming,setRenaming]=useState(false)
       const [removed,setRemoved]=useState(null)
@@ -5549,21 +5561,47 @@ window.__ModuleLoader__.load({
       const tr=(zh,english)=>en?english:zh
       const names=en?cardEnglish:cardNames
       const bank=code=>['13','14'].includes(code)?'speech':code==='16'?'mv':code==='09'?'sound':'visual'
-      const speechMode=['13','14'].includes(card?.code)
+      const scope = catalog.cardScope
+      const scene = card?.code==='13' ? 'lip_sync' : card?.code==='14' ? 'avatar' : null
+      const wantVoices = scene && scope && card.scope===scope && !card.options.audioFile
+      const voiceKey = wantVoices ? [scope,scene,catalog.voiceRevision,attempt].join(':') : null
+      const currentList = voiceKey && voiceList?.key===voiceKey ? voiceList : null
+      const voices = currentList?.voices ?? []
+      const voiceState = currentList?.status ?? 'loading'
       useEffect(()=>{
-        if(!speechMode || !expanded || card.options.audioFile)return
+        if(!voiceKey) { setVoiceList(null); return }
         const request=new AbortController()
-        setVoiceState('loading')
-        fetch(BRIDGE+'/pixverse/card-voices?scene='+(card.code==='13'?'lip_sync':'avatar'),{signal:request.signal})
+        fetch(BRIDGE+'/pixverse/card-voices?scene='+scene,{signal:request.signal})
           .then(r=>{if(!r.ok)throw Error();return r.json()})
           .then(v=>{
             if(request.signal.aborted)return
+            if(v.scope && v.scope!==scope)throw Error()
             const rows=Array.isArray(v.voices)?v.voices.filter(x=>x?.name):[]
-            setVoices(rows)
-            setVoiceState(rows.length?'ready':'empty')
-          }).catch(()=>{if(!request.signal.aborted){setVoices([]);setVoiceState('error')}})
+            setVoiceList({key:voiceKey,voices:rows,status:rows.length?'ready':'empty'})
+          }).catch(()=>{if(!request.signal.aborted)setVoiceList({key:voiceKey,status:'error'})})
         return ()=>request.abort()
-      },[expanded,card?.options.audioFile,card?.id,catalog.cardScope,attempt])
+      },[voiceKey,scene,scope])
+
+      // Recheck the specific card after typing. Stale replies must never block another draft.
+      const templateID = card?.code==='00' && /^[1-9]\d*$/.test(card.template)
+        && Number.isSafeInteger(Number(card.template)) ? card.template : null
+      const templateQuery = templateID && scope && card.scope===scope
+        ? 'id='+templateID+'&duration='+card.duration+'&quality='+encodeURIComponent(card.quality) : null
+      useEffect(()=>{
+        setTemplateInfo(null)
+        if(!templateQuery)return
+        const request=new AbortController()
+        const timer=setTimeout(async()=>{
+          try {
+            const r=await fetch(BRIDGE+'/pixverse/card-template?'+templateQuery,{signal:request.signal})
+            if(!r.ok)return
+            const data=await r.json()
+            if(!request.signal.aborted && data.scope===scope && data.durations?.length)
+              setTemplateInfo({scope,query:templateQuery,durations:data.durations,invalid:data.invalidDuration===true})
+          } catch { /* Quoting remains authoritative if the optional lookup fails. */ }
+        },400)
+        return ()=>{clearTimeout(timer);request.abort()}
+      },[templateQuery,scope])
       const [composition,compose]=useState(null)
       const id=card?.id
       const alignPanel=useRef(null)
@@ -5610,7 +5648,7 @@ window.__ModuleLoader__.load({
         activeCards.set(sessionId,focus)
         setDialog(null);setRemoved(null);setRenaming(false);cursor.current=null;retired.current.clear();setBusy(false)
         settingsTrigger.current=null;setMenu('');setError('');compose(null);expand(card?.code==='00');showMusic(false)
-        setBadSeconds({});setRefEditing(false);setManagedRole(null);speech.current=null;setVoiceState('idle');setVoices([]);touchPrompt(false)
+        setBadSeconds({});setRefEditing(false);setManagedRole(null);speech.current=null;touchPrompt(false)
         focus()
         return ()=>{upload.current?.abort();upload.current=null;activeCards.delete(sessionId)}
       },[sessionId,id])
@@ -5861,7 +5899,17 @@ window.__ModuleLoader__.load({
         }
         setMenu('')
       }
-      const voiceName=card.options.voice??(code==='13'?'Lyan':'Jessica Anne Bogart')
+      const speechRulesForCard = speechRules(card, catalog.region, voices, composition ?? card.prompt)
+      const missingVoice = wantVoices && !speechRulesForCard.voice
+      const voiceName = speechRulesForCard.voice?.name ?? tr('选择音色','Select voice')
+      const voiceHint=!missingVoice?'':voiceState==='loading'?tr('正在读取音色…','Loading voices…'):
+        voiceState==='error'?tr('读取失败，请打开音色列表重试。','Open the voice list to retry.'):
+        voiceState==='empty'?tr('暂无可用音色，请重试或上传配音。','No voices available. Retry or upload audio.'):
+        tr('当前音色不可用，请选择音色或上传配音。','Voice unavailable. Select another voice or upload audio.')
+      const invalidDuration=templateInfo?.scope===scope && templateInfo?.query===templateQuery && templateInfo?.invalid
+      const durationHint=invalidDuration
+        ? tr('当前时长不可用，模板标注 '+templateInfo.durations.join('/')+' 秒，请点时长调整。',
+          'Duration unavailable. Template lists '+templateInfo.durations.join('/')+'s. Adjust duration.') : ''
       const fieldLabel=k=>({quality:tr('画质','Quality'),duration:tr('时长','Duration'),generateAudio:tr('声音','Sound')})[k]
       const formatChoice=(k,v)=>k==='duration'?v+tr(' 秒',' s'):k==='generateAudio'?(v?tr('有声','Sound'):tr('无声','Muted')):String(v)
       const choices=menu==='generateAudio'?[false,true]:options[menu]
@@ -5885,11 +5933,9 @@ window.__ModuleLoader__.load({
       }
       const mixed=key=>variants.some(row=>row[key]!==variants[0][key])
       const ratioRequired=Boolean(card.aspectRatio&&!card.options.pictures&&!options.aspectRatio.includes(card.aspectRatio))
-      const speechLimit=code==='13'&&voices.some(v=>v.name===card.options.voice&&v.type==='custom')?1000:200
-      const speechLength=Array.from(composition??card.prompt).length
-      const speechInvalid=speaking&&usePrompt&&speechLength>speechLimit
-      const invalid=renaming||Boolean(dialog)||Boolean(fusion&&!refs.length)||durationError||menu==='duration'||ratioRequired||speechInvalid||Boolean(stale)||busy||composition!==null||refs.some(ref=>ref==='-'||!material(ref))||
-        missingRole||(usePrompt&&code!=='02'&&!card.options.pictures&&!card.prompt.trim())||(code==='00'&&!/^[1-9]\d*$/.test(card.template))
+      const { min:speechMin, max:speechLimit, length:speechLength, invalid:speechInvalid } = speechRulesForCard
+      const invalid=renaming||Boolean(dialog)||Boolean(fusion&&!refs.length)||durationError||menu==='duration'||ratioRequired||invalidDuration||speechInvalid||missingVoice||Boolean(stale)||busy||composition!==null||refs.some(ref=>ref==='-'||!material(ref))||
+        missingRole||(usePrompt&&code!=='02'&&!card.options.pictures&&!card.prompt.trim())||(code==='00'&&!templateID)
       const pending=desk?.pending
       const queue=desk?.kind==='queue'
       const lost=queue&&queueStatus(state,desk)!=='ready'&&!desk.busy
@@ -6051,9 +6097,10 @@ window.__ModuleLoader__.load({
           if(!list.length)return
           e.preventDefault()
           list[(list.indexOf(e.target)+(e.key==='ArrowUp'?-1:1)+list.length)%list.length].focus()
-        }},voiceState==='ready'?
-          [...new Set(voices.map(v=>v.name))].map(v=>btn(h(React.Fragment,null,h('span',null,v),v===voiceName?glyph('check'):null),
-            ()=>{extra('voice',v);closeMenu()},{key:v,title:v,'aria-label':v,'aria-pressed':v===voiceName})):
+        }},voiceState==='ready'?h(React.Fragment,null,
+          voices.map(({name:v})=>btn(h(React.Fragment,null,h('span',null,v),v===voiceName?glyph('check'):null),
+            ()=>{extra('voice',v);closeMenu()},{key:v,title:v,'aria-label':v,'aria-pressed':v===voiceName})),
+          btn(tr('刷新音色','Refresh voices'),()=>retry(v=>v+1))):
           voiceState==='loading'?h('small',null,tr('正在读取音色…','Loading voices…')):
           h(React.Fragment,null,h('small',{role:'status'},voiceState==='empty'?tr('当前站点没有可用音色','No voices available'):tr('音色读取失败','Unable to load voices')),
             btn(tr('重试','Retry'),()=>retry(v=>v+1)))):null)
@@ -6186,7 +6233,10 @@ window.__ModuleLoader__.load({
       const reason=renaming?tr('请先保存名称，或取消改名。','Save or cancel the rename first.'):
         fusion&&!refs.length?tr('请添加至少一张参考图。','Add at least one reference.'):
         ratioRequired?tr('原画幅不适用于当前模式，请选择画幅。','Choose a supported ratio for this mode.'):
-        speechInvalid?tr('台词超出限制，','Speech limit exceeded: ')+speechLength+' / '+speechLimit:
+        durationHint?durationHint:
+        voiceHint?voiceHint:
+        speechInvalid && (speechLength || promptTouched || speechMin>1)?
+          tr('台词需 '+speechMin+'–'+speechLimit+' 字，当前 '+speechLength+' 字','Speech: '+speechLength+' characters (requires '+speechMin+'–'+speechLimit+')'):
         missingRole?tr('提示词中有已移除的参考图，请修改引用。','Remove missing references from the prompt.'):
         refs.some(ref=>ref.length===36&&!material(ref))?tr('本地素材已失效，请重新选择。','Local media expired. Select it again.'):
         stale?(catalog.status==='loading'?tr('正在连接 PixVerse…','Connecting to PixVerse…'):
@@ -6196,7 +6246,7 @@ window.__ModuleLoader__.load({
           tr('API Key 或地域已切换，这张卡属于之前的账号，请重新填入。','The API key or region changed. Fill the card again.')):
         busy?tr('正在准备素材…','Preparing media…'):
         refs.includes('-')&&!voiceAudio?tr('请补齐输入素材','Add the missing media'):
-        code==='00'&&!card.template?tr('请填写模板 ID','Enter a template ID'):
+        code==='00'&&!templateID?tr('请填写有效的模板 ID','Enter a valid template ID'):
         promptTouched&&usePrompt&&code!=='02'&&!card.options.pictures&&composition===null&&!card.prompt.trim()?
           (speaking?tr('请输入口播内容','Enter the speech'):tr('请填写提示词','Enter a prompt')):
         menu==='duration'?tr('请先点 ✓ 应用时长','Apply the duration first'):''
@@ -6218,7 +6268,7 @@ window.__ModuleLoader__.load({
       // Reminders about what is still to do are not errors: keep them in the neutral hint colour.
       const hintNotice=!edit?.error&&!error&&(busy||[tr('正在连接 PixVerse…','Connecting to PixVerse…'),tr('暂时连不上 PixVerse，恢复后即可发送。','PixVerse is unreachable. You can send once it reconnects.'),tr('暂时读不到账号信息，恢复后即可发送。','Account details are unavailable. You can send once they load.'),
         tr('请先点 ✓ 应用时长','Apply the duration first'),tr('请填写提示词','Enter a prompt'),tr('请输入口播内容','Enter the speech'),
-        tr('请补齐输入素材','Add the missing media'),tr('请填写模板 ID','Enter a template ID'),
+        tr('请补齐输入素材','Add the missing media'),tr('请填写有效的模板 ID','Enter a valid template ID'),
         tr('请添加至少一张参考图。','Add at least one reference.'),tr('请先保存名称，或取消改名。','Save or cancel the rename first.'),
       ].includes(reason))
       const sendHint=notice||(invalid?(voiceAudio?tr('请上传配音','Add audio'):tr('请填写必要内容','Complete the required fields')):tr('发送创作请求（⌘/Ctrl + Enter）','Send creation request (⌘/Ctrl + Enter)'))
@@ -6313,7 +6363,7 @@ window.__ModuleLoader__.load({
         h('div',{className:'pv-create-body'},
           usePrompt?h('div',{className:'pv-prompt-wrap'},h('div',{ref:marks,className:'pv-prompt-marks','aria-hidden':true},
             (composition??card.prompt).split(/(〔[^〕]*〕)/).map((part,i)=>i%2?h('mark',{key:i,className:'pv-ref-mark'+(fusion&&!roles.includes(part.slice(1,-1))?' is-missing':'')},part):part),'\n\u200b'),
-            h('textarea',{ref:field,rows:2,'aria-label':tr('提示词','Prompt'),placeholder:speaking?tr('输入口播内容','Enter speech'):code==='02'?tr('描述画面（可选）','Optional prompt'):tr('描述画面和动作…','Describe the scene…'),
+            h('textarea',{ref:field,rows:2,'aria-label':tr('提示词','Prompt'),placeholder:speechMin===30?tr('输入 30–200 字台词','Enter 30–200 characters'):speaking?tr('输入口播内容','Enter speech'):code==='02'?tr('描述画面（可选）','Optional prompt'):tr('描述画面和动作…','Describe the scene…'),
             onSelect:remember,onBlur:remember,onScroll:remember,value:composition??card.prompt,onCompositionStart:e=>compose(e.currentTarget.value),
             onCompositionEnd:e=>{compose(null);write({prompt:e.currentTarget.value})},
             onChange:e=>{touchPrompt(true);composition!==null?compose(e.target.value):write({prompt:e.target.value})},
