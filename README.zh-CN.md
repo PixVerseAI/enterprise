@@ -8,13 +8,11 @@ https://github.com/user-attachments/assets/defa4254-485b-497d-b55a-5117644019fc
 
 用 100 秒看懂 PixVerse V7 的三种创作方式。对话界面为模拟演示，三段成片来自 Playground。
 
-[试用 CLI](#cli-快速开始) · [接入 MCP](#mcp-快速开始) · [浏览 12 个示例](skills/pixverse-api/references/showcase.md) · [升级至 1.0](docs/installation.md#upgrade-to-10)
+[安装 DSH 插件](#deepseek-harness-插件) · [试用 CLI](#cli-快速开始) · [接入 MCP](#mcp-快速开始) · [浏览 12 个示例](skills/pixverse-api/references/showcase.md) · [升级至 1.0](docs/installation.md#upgrade-to-10)
 
 ## 1.0 新特性
 
 CLI `1.0.0` 新增 `video quote` 费用预估和 `media verify-audio` 音频校验，恢复 `video mask` 选遮罩和 `video swap` 主体替换。后两步可分别扣费，调用前请逐步确认。远程 MCP 独立发布，请刷新工具列表确认当前可用能力。
-
-[DeepSeek Harness 原生插件](plugin/dsh/README.md)通过 DSH「发现」中的自定义索引安装和更新，首次使用时从 GitHub Release 下载并校验对应平台的 CLI 运行时。插件仍在内部测试，公开索引尚未发布。Windows x64 运行包已在 Windows 11 ARM64 的兼容层完成测试，原生 x64 桌面验收待完成。
 
 | 创作方式 | CLI | MCP | 默认模型 |
 |---|---|---|---|
@@ -27,6 +25,26 @@ CLI `1.0.0` 新增 `video quote` 费用预估和 `media verify-audio` 音频校�
 **升级前请确认账号有 V7 权限。** 如果 V7 请求返回 `FEATURE_ACCESS_DENIED`，系统会停止，不会自动切换模型重试。要沿用负向提示词、多镜头等 V6 设置，请在 CLI 显式传入 `--model v6`，或在 MCP 中指定 `"model": "v6"`。已移除的命令和共享 Skill 更新方法见[升级说明](docs/installation.md#upgrade-to-10)（英文）。
 
 还支持视频扩画、超分、音效、动作模仿、口型同步、数字人和音乐视频。模板、音色、素材上传、积分和任务查询见 [CLI 指南](docs/cli.md)和 [MCP 指南](docs/mcp.md)。
+
+## DeepSeek Harness 插件
+
+在 DSH 对话中生成视频，在 PixVerse 面板查看任务和积分。请先安装 Git，并使用支持自定义插件索引的 DSH Desktop。首次使用时插件会自动下载并校验运行时，无需预装 Python、PixVerse CLI 或配置 MCP。
+
+**已通过 ZIP 或注册表安装？** 请先按[迁移指南](plugin/dsh/README.md#updating-and-moving-from-a-previous-installation)备份数据并卸载旧版。
+
+1. 打开「插件 → 已安装 → 实验性插件」，开启「自定义插件索引」。插件页会出现「发现」标签。
+2. 进入「发现 → 添加索引源」。如果已添加其他索引，打开索引下拉菜单，选择「管理索引源…」。粘贴以下地址，点击「添加」。
+
+   ```text
+   https://raw.githubusercontent.com/PixVerseAI/enterprise/dsh-index/index.json
+   ```
+
+3. 在 **PixVerse Enterprise** 下选择 **PixVerse**，核对来源为 `PixVerseAI/enterprise` 仓库的 `plugin/dsh` 目录，安装并启用。
+4. 打开「PixVerse → 首页 → 去配置」，在面板中保存 PixVerse Platform OpenAPI Key，核对生效区域和积分余额。请勿将密钥发到对话中。
+
+后续在「发现」中刷新并打开 PixVerse 即可检查更新。有兼容的新版本时，选择新版本并确认更新。
+
+[插件使用指南](plugin/dsh/README.md) · [v1.1.1 发布说明与平台支持](https://github.com/PixVerseAI/enterprise/releases/tag/dsh-v1.1.1)
 
 ## 让 AI 助手安装
 

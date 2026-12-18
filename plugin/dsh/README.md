@@ -9,36 +9,57 @@ on the result card or in task details. On supported DSH hosts, nested PTC
 queries can also supply the card. If an old message opens the sidebar browser
 and shows a warning, open the existing video externally instead of generating it again.
 
+## 3-step quick start
+
+Use DSH Desktop with Git available. [PixVerse v1.1.1](https://github.com/PixVerseAI/enterprise/releases/tag/dsh-v1.1.1)
+supports DSH `0.2.1-rc.4`, `0.3.0-rc.3` and `0.3.0-rc.4`. The plugin downloads
+and verifies the runtime for your platform on first use. No separate Python,
+PixVerse CLI or npm installation is required.
+
+**Already using a ZIP or registry package?** [Back up your data and remove the old copy first](#updating-and-moving-from-a-previous-installation).
+
+1. **Add the PixVerse index.** In **Plugins → Installed → Experimental plugins**,
+   enable **Custom plugin indexes** to show **Discover**. In **Discover**, choose
+   **Add index source**. If you already have a source, open the index menu and
+   choose **Manage index sources…**. Paste this URL and select **Add**.
+
+   ```text
+   https://raw.githubusercontent.com/PixVerseAI/enterprise/dsh-index/index.json
+   ```
+
+2. **Install and enable PixVerse.** Select **PixVerse Enterprise → PixVerse**.
+   Verify the repository `github.com/PixVerseAI/enterprise` and folder `plugin/dsh`.
+   Install the plugin and check that **Plugins → Installed** shows
+   `@pixverse-ai/dsh-pixverse` as enabled.
+3. **Connect your account.** In the left sidebar, open **PixVerse → Home → Set up**.
+   Enter your PixVerse Platform production OpenAPI key in the panel and select
+   **Save**. Keep the key out of chat. Check **Current source**, **Active region**
+   and the credit balance before starting a paid task.
+
+If the index fails to load, check that you can reach `raw.githubusercontent.com`
+and that the URL ends in `/dsh-index/index.json`. If installation fails, check
+that DSH can run Git and reach GitHub. For runtime downloads, see [Distribution](#distribution).
+
+## Generate your first video
+
+Send “Use PixVerse to generate a 5-second aerial shot of a desert sunset.”
+Review the estimated credits in the confirmation card. Only confirm if you
+want to spend credits. Follow progress under **Tasks**, then play the result
+or select **Open video**.
+
 ## Creation card
 
 Choose a starter or an example in a conversation with a connected account. If the current draft contains text, media, or changed settings, confirm before replacing it. Change supported fields and review the ordered inputs before sending. The host reads the PV1 message and resolves source slots locally. Local media is staged in memory for up to one hour. Re-select files after a restart. Existing native attachments and pending interactions use the native editor. Close the card to return to plain text. A failed card estimate stops submission.
 
 Use **Edit again** beside Copy on a sent creation card to open a copy in the bottom composer. Save the current draft or discard it before switching. The original task stays intact. Resending appends a new request with a new cost confirmation. For references, add up to seven images, drag to reorder, and select a name to insert its reference at the cursor. Replace expired local media before resending.
 
-## 3-step quick start
-
-1. **Install from Discover.** The plugin ships separately from the CLI. The public index is
-   pending release. Use a supported DSH Desktop build with Git available and
-   enable **Plugins → Experimental plugins → Custom plugin indexes**.
-   In **Discover**, add the HTTPS index URL provided by PixVerse. Select PixVerse,
-   verify the repository `github.com/PixVerseAI/enterprise` and folder `plugin/dsh`,
-   then install and enable it. Never enable two copies in the same profile.
-   The first CLI operation downloads the runtime for the DSH process architecture.
-   You do not need to install Python or a separate CLI.
-2. **Connect your account.** Open **PixVerse** in the left sidebar and choose **Set up** on Home. Paste your PixVerse Platform production
-   OpenAPI key and select **Save**. After the region check, verify **Current
-   source** and **Active region**. The panel header shows the active website and
-   remaining credits.
-3. **Generate and watch a video.** Send “Use PixVerse to generate a 5-second
-   aerial shot of a desert sunset.” Review the estimate in the DSH confirmation
-   card and choose **确认提交** (Confirm submission). Follow progress under
-   **Tasks**, then play the result or select **Open video**.
-
 ## Updating and moving from a previous installation
 
-For a Git installation, refresh **Discover**, select the newer PixVerse version
-and confirm the update. Keep the index configured. A Git tag alone does not
-notify DSH. This channel requires a DSH build supporting custom plugin indexes.
+For a Git installation, keep the index configured. In **Discover**, select
+**PixVerse Enterprise**, refresh and open **PixVerse**. If a newer compatible
+version is listed, select it and confirm the update. Check the installed
+version under **Plugins → Installed**. DSH reads versions from the index.
+Publishing a Git tag alone does not add a version to Discover.
 
 For a ZIP or registry installation, change sources once.
 
@@ -49,8 +70,9 @@ For a ZIP or registry installation, change sources once.
 2. Finish active uploads and save drafts. Disable and uninstall the
    old PixVerse directory or registry entry under **Plugins**. Leave its data
    directory intact. The two packages declare the same component.
-3. Install from Discover in the same Desktop profile. Retain any local
-   overrides for the `pixverse` row. If `DSH_HOME` points elsewhere, set
+3. [Install from Discover](#3-step-quick-start) in the same Desktop profile.
+   Retain any local overrides for the `pixverse` row, including `envFile` if used.
+   If `DSH_HOME` points elsewhere, set
    `historyFile` to the old absolute path before enabling the plugin, or
    restore the entire private data directory under that DSH home.
 4. Enable the Git plugin and check the region, key source and task IDs.
@@ -190,8 +212,13 @@ Server errors surface with the available platform error code and trace ID.
 
 ### Distribution
 
-Each Git commit pins the release version, compressed size, SHA-256 and extracted
-file tree for each supported runtime. Allow HTTPS access to GitHub and
+[Version 1.1.1](https://github.com/PixVerseAI/enterprise/releases/tag/dsh-v1.1.1) provides macOS arm64 and x64 runtimes with ad hoc signatures and no
+notarization, plus an unsigned Windows x64 runtime. The x64 runtimes were tested
+under Rosetta on Apple silicon and under emulation on Windows 11 Arm.
+Native x64 desktop testing is pending. Follow your operating system's security guidance.
+
+The Git commit in the index pins each runtime's release version, compressed size,
+SHA-256 and extracted file tree. Allow HTTPS access to GitHub and
 `release-assets.githubusercontent.com`. The runtime cache under
 `$DSH_HOME/pixverse/runtimes` (default `~/.dsh/pixverse/runtimes`) survives updates.
 If a runtime fails verification, no task is submitted. Check connectivity,

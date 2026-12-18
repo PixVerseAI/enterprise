@@ -8,18 +8,13 @@ https://github.com/user-attachments/assets/defa4254-485b-497d-b55a-5117644019fc
 
 Watch three ways to direct a shot with PixVerse V7 in 100 seconds. The demo pairs simulated agent conversations with three Playground clips.
 
-[Try the CLI](#cli-quick-start) · [Connect MCP](#mcp-quick-start) · [Explore 12 examples](skills/pixverse-api/references/showcase.md) · [Upgrade to 1.0](docs/installation.md#upgrade-to-10)
+[Install the DSH plugin](#deepseek-harness-plugin) · [Try the CLI](#cli-quick-start) · [Connect MCP](#mcp-quick-start) · [Explore 12 examples](skills/pixverse-api/references/showcase.md) · [Upgrade to 1.0](docs/installation.md#upgrade-to-10)
 
 ## What’s new in 1.0
 
 CLI `1.0.0` adds `video quote` for credit estimates and `media verify-audio` for audio checks.
 It restores `video mask` and `video swap`. Each step can charge credits. Confirm each action
 separately. Remote MCP releases independently. Refresh the connected server's tool list to check availability.
-
-The [native DeepSeek Harness plugin](plugin/dsh/README.md) installs through a Git-backed
-DSH index and downloads a verified CLI runtime on first use. The plugin is in private
-testing. The Windows x64 runtime has been tested under emulation on Windows 11 Arm.
-Native x64 desktop testing and the public index are still pending.
 
 | Start with | CLI | MCP | Default model |
 |---|---|---|---|
@@ -32,6 +27,28 @@ Native x64 desktop testing and the public index are still pending.
 **Check V7 access before upgrading.** If your account receives `FEATURE_ACCESS_DENIED` for V7, the request stops. To keep a V6 workflow, including negative prompts or multi-clip generation, explicitly set `--model v6` in the CLI or `"model": "v6"` in MCP. See the [upgrade notes](docs/installation.md#upgrade-to-10) for retired commands and how to refresh the shared skill.
 
 You can also expand or upscale a shot, add sound, match motion, sync speech, and create avatars or music videos. See the [CLI guide](docs/cli.md) and [MCP guide](docs/mcp.md) for templates, voices, uploads, credits and task status.
+
+## DeepSeek Harness plugin
+
+Generate videos in a DSH conversation and check tasks and credits in the PixVerse panel.
+Use DSH Desktop with Git installed. The plugin downloads and verifies its runtime on first use.
+No separate Python, PixVerse CLI or MCP setup is required.
+
+**Already using a ZIP or registry package?** [Back up your data and remove the old copy first](plugin/dsh/README.md#updating-and-moving-from-a-previous-installation).
+
+1. In **Plugins → Installed → Experimental plugins**, turn on **Custom plugin indexes**. This adds the **Discover** tab.
+2. Open **Discover → Add index source**. If you already have a source, open the index menu and choose **Manage index sources…**. Paste this URL and select **Add**.
+
+   ```text
+   https://raw.githubusercontent.com/PixVerseAI/enterprise/dsh-index/index.json
+   ```
+
+3. Under **PixVerse Enterprise**, install and enable **PixVerse**. Check that the source is `PixVerseAI/enterprise`, folder `plugin/dsh`.
+4. Open **PixVerse → Home → Set up**. Save your PixVerse Platform OpenAPI key in the panel and check the region and credit balance. Keep the key out of chat.
+
+To check for updates, refresh **Discover** and open **PixVerse**. Select a newer compatible version and confirm the update.
+
+[Plugin guide](plugin/dsh/README.md) · [v1.1.1 release and platform notes](https://github.com/PixVerseAI/enterprise/releases/tag/dsh-v1.1.1)
 
 ## Install with an AI assistant
 
