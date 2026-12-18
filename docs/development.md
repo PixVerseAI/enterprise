@@ -40,6 +40,18 @@ file per native target and a JSON description. Intel macOS uses a tar.gz
 directory to avoid repeated extraction on startup. Keep the exact build
 outputs. A rebuild can have different digests.
 
+The offline check exercises the panel draft builders for all 13 examples and
+13 custom modes, including both extension paths. It runs the host handlers
+and CLI validators with simulated responses. Test actual Desktop rendering,
+network access and billing separately.
+
+For host or panel changes with unchanged runtime sources and dependencies,
+keep all three verified asset pins and set `runtimeVersion` in the lock to the
+existing release version. Increment the plugin and lock `version` together.
+Skip rebuilding and uploading archives in this case. Test the bundle and
+verify the indexed downloads as usual. For runtime changes, use the full
+build below and remove any previous `runtimeVersion` override.
+
 ### Release order
 
 1. Increase the version in package.json and CLIENT_VERSION in client.js together.

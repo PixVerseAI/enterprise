@@ -2,7 +2,8 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { readFileSync, mkdtempSync, rmSync } from 'node:fs'
+import { runInNewContext } from 'node:vm'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -28,6 +29,8 @@ const invoked = new Set()
 const cleanup = []
 let approve = false
 let asks = 0
+let requote = false
+let lastDetail
 const key = randomUUID()
 const host = {
   inject(names, install) {
@@ -42,6 +45,8 @@ const host = {
   tools: { register(tool) { tools.set(tool.name, tool) } },
   userQuestions: { async ask({ questions: [q] }) {
     asks++
+    lastDetail = q.detail
+    if (q.id === 'pixverse-requote') return { answers: [{ id: q.id, selected: [requote ? '重新报价' : '暂不重试'] }] }
     return { answers: [{ id: q.id, selected: [approve ? q.intent.approve : q.intent.reject] }] }
   } },
 }
@@ -62,6 +67,9 @@ try {
   assert.equal((await call('balance', {})).credits, 321)
   const state = await web('state')
   assert.equal(state.account.credits, 321)
+  assert.equal(state.runtime.phase, 'ready')
+  assert.equal(state.legacyInstall, process.env.TEST_LEGACY === '1')
+  assert.equal((await web('runtime')).phase, 'ready')
   assert.equal(JSON.stringify(state).includes(key), false)
   assert.equal((await call('quote', { tasks: [{ mode: 't2v' }] })).totalCredits, 5)
   await assert.rejects(call('generate_video', base), { code: 'DECLINED' })
@@ -101,11 +109,39 @@ try {
   console.log('Audio, voice and MV OK')
   await call('template', { action: 'list' })
   await call('template', { action: 'generate', templateId: 7, imageIds: [5] })
+  assert.match(lastDetail, /请求模型.*模板可能覆盖/)
+  const beforeInvalid = asks
+  await assert.rejects(call('template', { action: 'generate', templateId: 8,
+    inputs: [{ input_key: 'image', img_id: 5, text: 'extra' }] }), /尚未提交/)
+  assert.equal(asks, beforeInvalid)
   const workflow = await call('template', { action: 'generate', templateId: 8,
     inputs: [{ input_key: 'image', img_id: 5 }] })
   assert.equal(workflow.taskId, 51)
-  await call('template', { action: 'get', taskId: 51 })
+  const lookup = taskId => call('template', { action: 'get', taskId })
+  assert.equal((await lookup(51)).credits, 470)
+  assert.equal((await lookup(52)).credits, 0)
+  assert.equal((await lookup(53)).credits, undefined)
   console.log('Standard and workflow templates OK')
+  const failure = (state, code) => error => {
+    assert.equal(error.detail?.failed?.submissionState, state, error.message)
+    assert.equal(error.detail.unknown, state === 'unknown')
+    if (code) assert.equal(String(error.detail.failed.code), code)
+    if (code === '500044') assert.match(error.message, /并发已满/)
+    if (code === '400012') assert.match(error.message, /账号及模板权限/)
+    return true
+  }
+  await assert.rejects(call('template', { action: 'generate', templateId: 8,
+    inputs: [{ input_key: 'image', img_id: 777 }] }), failure('rejected', '400012'))
+  for (requote of [false, true]) {
+    const before = asks
+    await assert.rejects(call('generate_video', { ...base, prompt: 'fixture-limit' }), failure('rejected', '500044'))
+    assert.equal(asks - before, requote ? 3 : 2)
+  }
+  const beforeTimeout = asks
+  await assert.rejects(call('generate_video', { ...base, prompt: 'fixture-timeout' }), failure('unknown'))
+  assert.equal(asks - beforeTimeout, 1)
+  await assert.rejects(call('generate_video', { ...base, prompt: 'x'.repeat(5001) }), failure('not_submitted', 'FIELD_RANGE'))
+  console.log('Validation, rejection, manual re-quote and unknown outcome OK')
   await call('recreate_example', { caseId: 'SC-03' }, '[PixVerse Recreate SC-03]\n\nSunset')
   await call('recreate_example', { caseId: 'SC-16' },
     'Use PixVerse example SC-16 · Song\nInput order and roles: image / audio\nParameters: MV\n\nSunset')
@@ -114,6 +150,7 @@ try {
   const draft = ['使用 PixVerse 示例 PV-02 · Image', '输入素材与顺序：source_image=' + staged.id,
     '生成参数：V6 · 720p · 5 秒 · 无声 · 1 条 · PV1:' + state.cardScope, '', 'Coast'].join('\n')
   await call('recreate_example', { caseId: 'PV-02' }, draft)
+  await exerciseCards(state.cardScope)
   assert.deepEqual(invoked, new Set(tools.keys()))
   const saved = await web('state')
   assert(saved.tasks.some(t => t.videoId === video.videoId))
@@ -122,4 +159,62 @@ try {
 } finally {
   for (const stop of cleanup) stop()
   rmSync(storage, { recursive: true, force: true })
+}
+
+// 直接运行面板中生成草稿的函数，防止测试手写参数绕过前后端契约。
+function panelCards() {
+  const source = readFileSync(join(root, 'client.js'), 'utf8')
+  const section = (start, end) => {
+    const i = source.indexOf(start)
+    const j = source.indexOf(end, i)
+    assert(i >= 0 && j > i, start)
+    return source.slice(i,j)
+  }
+  return runInNewContext([
+    section('const RECREATE_DEFINITIONS =', 'const RECREATE_MATERIAL_LABELS'),
+    section('const cardNames =', 'const cardMedia ='),
+    section('const cardRoles =', 'function parseCard('),
+    '({initialCard, cardText, needsText, CARD_MODE_ORDER})',
+  ].join('\n'))
+}
+
+// 逐张走草稿、素材上传、报价复核、确认和真实 CLI 校验，只模拟远端响应。
+async function exerciseCards(scope) {
+  const {initialCard, cardText, needsText, CARD_MODE_ORDER} = panelCards()
+  const {RECREATE_CASE_IDS, getRecreateRecipe} = await fromBundle('recreate-recipes.js')
+  const cases = (await web('showcase')).cases
+  assert.equal(cases.length,13)
+  const custom = CARD_MODE_ORDER.filter(code => code !== '15').map(code => 'PV-' + code)
+  assert.equal(custom.length, 13)
+  assert.equal(new Set(custom).size, 13)
+  assert.equal(new Set(RECREATE_CASE_IDS).size, 13)
+  const oldFetch = globalThis.fetch
+  // 只为遮罩提供同一张 1×1 RGBA 图，不访问真实素材地址。
+  globalThis.fetch = async url => {
+    assert.equal(new URL(url).hostname, 'media.pixverse.ai')
+    return new Response(Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNgYGD4DwABBAEAX+XDSwAAAABJRU5ErkJggg==','base64'))
+  }
+  try {
+    for (const id of [...RECREATE_CASE_IDS,...custom]) {
+      const code = id.slice(-2)
+      const source = code==='00' ? 'SC-01' : 'SC-'+code
+      const item = cases.find(c=>c.id===source)
+      const recipe = getRecreateRecipe(source)
+      const prompt = needsText(code) ? item.recreate.draftText || item.prompt || 'Sunset' : ''
+      const isExample = id.startsWith('SC-')
+      const card = initialCard(id, prompt, scope, isExample ? recipe.params : {}, isExample)
+      if (code==='00') card.template='7'
+      if (!isExample) card.refs = card.refs.map((_,i)=>source+'.'+(i+1))
+      if (id==='PV-05') card.options.negative='blur'
+      const before = asks
+      console.log('Checking',id)
+      const result = await call('recreate_example',{caseId:id},cardText(card))
+      assert.equal(result.caseId,id)
+      assert(result.videoId>0)
+      assert.equal(asks-before,id==='SC-15'?2:1)
+    }
+    console.log('13 examples and 13 custom cards passed')
+  } finally {
+    globalThis.fetch=oldFetch
+  }
 }

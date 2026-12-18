@@ -31,7 +31,7 @@ You can also expand or upscale a shot, add sound, match motion, sync speech, and
 ## DeepSeek Harness plugin
 
 Generate videos in a DSH conversation and check tasks and credits in the PixVerse panel.
-Use DSH Desktop with Git installed. The plugin downloads and verifies its runtime on first use.
+Use DSH Desktop `0.2.1-rc.4`, `0.3.0-rc.3` or `0.3.0-rc.4` with Git installed. The plugin downloads and verifies its runtime on first use.
 No separate Python, PixVerse CLI or MCP setup is required.
 
 **Already using a ZIP or registry package?** [Back up your data and remove the old copy first](plugin/dsh/README.md#updating-and-moving-from-a-previous-installation).
@@ -48,7 +48,7 @@ No separate Python, PixVerse CLI or MCP setup is required.
 
 To check for updates, refresh **Discover** and open **PixVerse**. Select a newer compatible version and confirm the update.
 
-[Plugin guide](plugin/dsh/README.md) · [v1.1.1 release and platform notes](https://github.com/PixVerseAI/enterprise/releases/tag/dsh-v1.1.1)
+[Plugin guide](plugin/dsh/README.md) · [v1.1.1 runtime assets and platform notes](https://github.com/PixVerseAI/enterprise/releases/tag/dsh-v1.1.1)
 
 ## Install with an AI assistant
 

@@ -103,6 +103,22 @@ function requireApproval(answer) {
   throw new PreflightError('INVALID_ANSWER', '未获得有效的费用确认，本步骤未提交。请核对确认结果，不要自动重试。')
 }
 
+// 未提交、明确拒绝和未知分别保留；网络异常和缺少回执均不推测为安全可重试。
+function submissionFailure(error) {
+  const state = ['not_submitted', 'rejected'].includes(error?.submissionState)
+    ? error.submissionState : 'unknown'
+  const summary = {
+    not_submitted: '本次未提交，不会产生本次生成费用。请修正后重新确认',
+    rejected: '服务端已拒绝本次提交，请核对原因与积分记录，勿自动重试',
+    unknown: '受理及扣费结果未知，请先核对任务记录和积分，勿重复提交',
+  }[state]
+  return {
+    submissionState: state, unknown: state === 'unknown', stage: error?.stage,
+    code: error?.code, traceId: error?.traceId ?? '',
+    message: summary + '。' + (error?.message ?? '提交失败'),
+  }
+}
+
 /** Explicit approval for a single legacy operation without a live estimate. */
 export async function confirmUnquotedPlan({
   scene, target, ask, submit, signal, now = () => Date.now(), ttlMs = PREFLIGHT_TTL_MS,
@@ -139,10 +155,8 @@ export async function confirmUnquotedPlan({
   try {
     return await submit()
   } catch (error) {
-    const code = signal?.aborted ? 'ABORTED' : 'PARTIAL'
-    throw new PreflightError(code, `提交失败或结果未知，未自动重试：${error?.message ?? '提交失败'}`, {
-      unknown: true, traceId: error?.traceId ?? '',
-    })
+    const failure = submissionFailure(error)
+    throw new PreflightError(signal?.aborted ? 'ABORTED' : 'PARTIAL', failure.message, failure)
   }
 }
 
@@ -258,11 +272,12 @@ export async function confirmPlan({
           notSubmitted: tasks.slice(index + 1).map(item => item.id),
         })
       }
-      throw new PreflightError('PARTIAL', `第 ${index + 1} 个任务提交结果未知或失败，后续任务未提交，不自动重试：${error?.message ?? '提交失败'}`, {
-        submitted,
-        failed: { index, id: task.id, message: String(error?.message ?? error), traceId: error?.traceId ?? '', unknown: true },
-        notSubmitted: tasks.slice(index + 1).map(item => item.id),
-        unknown: true,
+      const failed = { index, id: task.id, ...submissionFailure(error) }
+      const prefix = tasks.length > 1 ? '第 ' + (index + 1) + ' 项，后续未发送，勿整批重试。' : ''
+      throw new PreflightError('PARTIAL', prefix + failed.message, {
+        submitted, failed, submissionState: failed.submissionState,
+        notSubmitted: tasks.slice(failed.submissionState === 'not_submitted' ? index : index + 1).map(item => item.id),
+        unknown: failed.unknown,
       })
     }
   }

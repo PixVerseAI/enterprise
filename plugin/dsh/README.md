@@ -11,8 +11,10 @@ and shows a warning, open the existing video externally instead of generating it
 
 ## 3-step quick start
 
-Use DSH Desktop with Git available. [PixVerse v1.1.1](https://github.com/PixVerseAI/enterprise/releases/tag/dsh-v1.1.1)
-supports DSH `0.2.1-rc.4`, `0.3.0-rc.3` and `0.3.0-rc.4`. The plugin downloads
+Use DSH Desktop with Git available. PixVerse v1.1.2 supports exactly
+`0.2.1-rc.4`, `0.3.0-rc.3` and `0.3.0-rc.4`. If Discover reports an
+incompatible version (including `0.3.0-rc.2`), switch to a listed Desktop
+version and refresh Discover. The plugin downloads
 and verifies the runtime for your platform on first use. No separate Python,
 PixVerse CLI or npm installation is required.
 
@@ -79,7 +81,25 @@ For a ZIP or registry installation, change sources once.
    Restart Desktop if it still displays an old panel. To roll back, remove
    the Git plugin and restore the original installation. Keep only one enabled.
 
+The panel warns about a legacy `@local/dsh-pixverse` link or override when
+it can inspect the profile. If the warning persists after uninstalling, close
+Desktop and check the profile's `node_modules/@local/dsh-pixverse` symlink,
+`package.json` and `pnpm-workspace.yaml`. Back up the profile before removing
+only confirmed obsolete entries. Keep the link target and private data intact.
+The plugin never removes them automatically.
+
 ## Cost estimate and confirmation
+
+A standard template can override the requested model or duration. Check the
+platform task and billing records for actual usage. A workflow estimate does
+not verify access. For `400012`, check the region, account and template
+permissions and retain the trace ID.
+
+Local validation failures stop before submission. For an explicit concurrency
+rejection (`500044`) on a single quoted task, wait for another task to finish,
+then choose **重新报价** to review a fresh estimate and confirm again.
+For an unknown result, check tasks and credits before resubmitting. Never
+repeat a whole batch after partial success.
 
 Core video generation, batch generation, and template generation run a free
 cost estimate (`preflight`). DSH shows the estimated credits for the request.
@@ -197,6 +217,7 @@ when their local accounts and task data must be isolated.
 | Route | Method | Purpose |
 |---|---|---|
 | `/pixverse/state` | GET | Account summary and local history for the active region. |
+| `/pixverse/runtime` | GET / POST | Read progress or retry a failed initialization without submitting a task. |
 | `/pixverse/refresh?id=<videoId>` | POST | Query one existing task and update history. |
 | `/pixverse/showcase` | GET | Read packaged examples. |
 | `/pixverse/key` | GET | Read the effective Key source with a masked hint. |
@@ -212,7 +233,7 @@ Server errors surface with the available platform error code and trace ID.
 
 ### Distribution
 
-[Version 1.1.1](https://github.com/PixVerseAI/enterprise/releases/tag/dsh-v1.1.1) provides macOS arm64 and x64 runtimes with ad hoc signatures and no
+The plugin reuses the verified v1.1.1 runtime archives. [Version 1.1.1](https://github.com/PixVerseAI/enterprise/releases/tag/dsh-v1.1.1) provides macOS arm64 and x64 runtimes with ad hoc signatures and no
 notarization, plus an unsigned Windows x64 runtime. The x64 runtimes were tested
 under Rosetta on Apple silicon and under emulation on Windows 11 Arm.
 Native x64 desktop testing is pending. Follow your operating system's security guidance.
@@ -221,7 +242,8 @@ The Git commit in the index pins each runtime's release version, compressed size
 SHA-256 and extracted file tree. Allow HTTPS access to GitHub and
 `release-assets.githubusercontent.com`. The runtime cache under
 `$DSH_HOME/pixverse/runtimes` (default `~/.dsh/pixverse/runtimes`) survives updates.
-If a runtime fails verification, no task is submitted. Check connectivity,
-or remove only the damaged digest directory shown in the error and retry.
+The panel shows download progress, installation and failure reasons. Check
+connectivity or move only the damaged digest directory shown in the error
+aside. Select **Retry** to initialize again. This never resubmits a task.
 Keep the attribution in `showcase.json` with any redistribution.
 See [release preparation](https://github.com/PixVerseAI/enterprise/blob/main/docs/development.md#native-dsh-development).

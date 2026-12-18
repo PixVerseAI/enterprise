@@ -1,4 +1,5 @@
 import test from 'node:test'
+import { runInNewContext } from 'node:vm'
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -22,8 +23,58 @@ test('the host, panel and release lock agree and have no registry dependencies',
   assert(readFileSync(new URL('../client.js', import.meta.url), 'utf8')
     .includes("const CLIENT_VERSION = '" + pkg.version + "'"))
   for (const platform of Object.keys(current.assets)) assetURL(current, platform)
+  assert.throws(() => assetURL({ ...current, runtimeVersion: '../bad' }, targets[0]), /invalid/)
+  assert(assetURL(current, targets[0]).includes('/dsh-v' + (current.runtimeVersion ?? pkg.version) + '/'))
   assert.throws(() => assetURL(current, 'linux-arm64'), /Unsupported/)
   assert.throws(() => assetURL({ ...lock, version: '../latest' }, 'win32-x64'), /invalid/)
+  assert.equal(pkg.engines.dsh, '0.2.1-rc.4 || 0.3.0-rc.3 || 0.3.0-rc.4')
+})
+
+test('partial batches keep accepted IDs and stop at the first failure', async () => {
+  const { confirmPlan } = await import('../preflight.js')
+  for (const state of ['not_submitted', 'rejected', 'unknown']) {
+    const calls = []
+    await assert.rejects(confirmPlan({
+      tasks: ['a', 'b', 'c'].map(id => ({ id })),
+      region: 'cn', quote: () => ({ credits: 5, can_generate: true }),
+      ask: ({ questions: [q] }) => ({ answers: [{ id: q.id, selected: [q.intent.approve] }] }),
+      submit: task => {
+        calls.push(task.id)
+        if (task.id === 'b') throw Object.assign(Error('fixture'), { submissionState: state })
+        return { videoId: 42 }
+      },
+    }), error => {
+      assert.equal(error.detail.submitted[0].result.videoId, 42)
+      assert.equal(error.detail.failed.submissionState, state)
+      assert.deepEqual(error.detail.notSubmitted, state === 'not_submitted' ? ['b', 'c'] : ['c'])
+      return true
+    })
+    assert.deepEqual(calls, ['a', 'b'])
+  }
+})
+
+test('panel shows download progress, retry and the legacy installation warning', async () => {
+  const source = readFileSync(new URL('../client.js', import.meta.url), 'utf8')
+  assert.match(source.slice(source.indexOf('function StudioHome('), source.indexOf('function HomeRecent(')), /h\(RuntimeNotice,/)
+  assert.match(source.slice(source.indexOf('h(PanelHeader,')), /h\(RuntimeNotice,/)
+  const calls = []
+  const notice = runInNewContext(source.slice(source.indexOf('function RuntimeNotice('),
+    source.indexOf('function PanelHeader(')) + '\nRuntimeNotice', {
+    useState: initial => [initial, () => {}], useEffect: () => {},
+    h: (type, props, ...children) => ({ type, props, children }), Button: 'button',
+    BRIDGE: '/api', withRuntimeProgress: async (path, options) => calls.push([path, options.method]),
+    loadCatalog: async () => calls.push('refresh'),
+  })
+  const render = (runtime, legacyInstall = false) => notice({
+    catalog: { runtime, legacyInstall }, t: key => key === 'showcaseLanguage' ? 'zh-CN' : key,
+  })
+  assert.equal(render({ phase: 'ready' }), null)
+  assert.match(JSON.stringify(render({ phase: 'ready' }, true)), /旧版安装记录/)
+  assert.match(JSON.stringify(render({ phase: 'downloading', received: 5, total: 10 })), /50%/)
+  const failure = render({ phase: 'failed', reason: 'network' })
+  assert.match(JSON.stringify(failure), /检查网络/)
+  await failure.children[0].children[1].props.onClick()
+  assert.deepEqual(calls, [['/api/pixverse/runtime', 'POST'], 'refresh'])
 })
 
 test('collect only matching native artifacts and fail on missing or changed bytes', async () => {

@@ -11,7 +11,7 @@ import { assetName, assetURL, platform, treeDigest } from '../runtime.mjs'
 
 const source = fileURLToPath(new URL('../', import.meta.url))
 const temp = mkdtempSync(join(tmpdir(), 'dsh-bundle-'))
-const host = join(temp, 'bundle')
+const host = join(temp, 'node_modules', '@pixverse-ai', 'dsh-pixverse')
 const oldHome = process.env.DSH_HOME
 const originalFetch = globalThis.fetch
 try {
@@ -23,19 +23,22 @@ try {
   const lock = { version, assets: { [platform]: { sha256, tree, size } } }
   const lockPath = join(host, 'runtime-lock.json')
   writeFileSync(lockPath, JSON.stringify(lock))
-  const { runtimePath } = await import(pathToFileURL(join(host, 'runtime.mjs')))
+  const { runtimePath, runtimeStatus } = await import(pathToFileURL(join(host, 'runtime.mjs')))
   const { invoke } = await import(pathToFileURL(join(host, 'bridge.mjs')))
   globalThis.fetch = async () => new Response(Buffer.alloc(size))
   await assert.rejects(runtimePath(), /integrity check failed/)
+  assert.deepEqual(runtimeStatus(), { phase: 'failed', reason: 'integrity' })
   let requests = 0
   globalThis.fetch = async url => {
     assert.equal(url, assetURL(lock, platform))
     requests++
+    assert.equal(runtimeStatus().phase, 'downloading')
     return new Response(readFileSync(file))
   }
   const [worker, same] = await Promise.all([runtimePath(), runtimePath()])
   assert.equal(worker, same)
   assert.equal(requests, 1)
+  assert.equal(runtimeStatus().phase, 'ready')
   globalThis.fetch = async () => { throw Error('Offline') }
   const stopped = await invoke({ operation: 'video_swap', params: {}, region: 'global' })
   assert.equal(stopped.error.submission_state, 'not_submitted')
@@ -43,6 +46,7 @@ try {
   await rm(worker, { recursive: true, maxRetries: 6, retryDelay: 200 })
   writeFileSync(worker, 'corrupt')
   await assert.rejects(runtimePath(), /Corrupt/)
+  assert.deepEqual(runtimeStatus(), { phase: 'failed', reason: 'cache' })
   // Put a network-disabled worker in a separate cache entry in this disposable home.
   const mock = join(temp, 'fixture')
   mkdirSync(mock)
@@ -52,8 +56,9 @@ try {
   renameSync(bin, join(temp, 'pixverse', 'runtimes', platform, fixture))
   lock.assets[platform] = { sha256: fixture, tree: fixture, size: 1 }
   writeFileSync(lockPath, JSON.stringify(lock))
+  writeFileSync(join(temp, 'pnpm-workspace.yaml'), "overrides:\n  '@local/dsh-pixverse': link:./old\n")
   execFileSync(process.execPath, [join(source, 'tests/host.mjs'), host],
-    { env: { HOME: temp, USERPROFILE: temp, DSH_HOME: temp, PATH: '', TMPDIR: temp, TEMP: temp, TMP: temp,
+    { env: { TEST_LEGACY: '1', HOME: temp, USERPROFILE: temp, DSH_HOME: temp, PATH: '', TMPDIR: temp, TEMP: temp, TMP: temp,
       SystemRoot: process.env.SystemRoot }, cwd: temp, stdio: 'inherit' })
 } finally {
   globalThis.fetch = originalFetch

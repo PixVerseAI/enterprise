@@ -14,6 +14,7 @@ def block_network(event, args):
         raise AssertionError("Network disabled")
 
 
+# 保留真实 CLI 参数校验，仅替换远端响应。
 def reply(self, request):
     request.read()
     assert request.headers["PixVerse-Client"] == "dsh-plugin"
@@ -26,7 +27,8 @@ def reply(self, request):
     elif path.endswith("/verification"):
         body = None
     elif path.endswith("/selection"):
-        body = {"keyframe_id": 0, "mask_info": [{"mask_id": "001"}], "credits": 5}
+        body = {"keyframe_id": 0, "mask_info": [{"mask_id": "001",
+                "mask_url": "https://media.pixverse.ai/candidate.png"}], "credits": 5}
     elif path.endswith("/image/upload"):
         assert b"multipart" in request.headers["content-type"].encode()
         body = {"img_id": 5, "img_url": "https://media.pixverse.ai/test.png"}
@@ -39,13 +41,29 @@ def reply(self, request):
              "outputs": [{"content_type": "video"}]},
         ]}
     elif path.endswith("/template/generate"):
+        if json.loads(request.content)["inputs"][0].get("img_id") == 777:
+            return httpx.Response(200, json={"ErrCode": 400012, "ErrMsg": "invalid account"})
         body = {"task_id": 51, "credits": 5}
     elif path.endswith("/generate"):
+        data = json.loads(request.content)
+        if data.get("prompt") == "fixture-limit":
+            return httpx.Response(200, json={"ErrCode": 500044, "ErrMsg": "limit"})
+        if data.get("prompt") == "fixture-timeout":
+            raise httpx.ReadTimeout("timeout", request=request)
+        if "/extend/" in path:
+            assert "motion_mode" not in data
         body = {"video_id": 100 + randbelow(1000000000), "credits": 5}
     elif "/result/" in path:
         body = {"status": 5, "contents": []}
+        if path.endswith("/51"):
+            body["credits"] = 470
+        elif path.endswith("/52"):
+            body["credits"] = 0
     elif "/tts_speaker" in path:
-        body = {"speaker_id": "custom_demo", "data": [], "total": 0}
+        body = {"speaker_id": "custom_demo", "total": 2, "data": [
+            {"speaker_id": "voice_1", "name": "Lyan", "speaker_type": "system"},
+            {"speaker_id": "voice_2", "name": "Jessica Anne Bogart", "speaker_type": "system"},
+        ]}
     else:
         raise AssertionError("Unexpected operation")
     return httpx.Response(200, json={"ErrCode": 0, "Resp": body})

@@ -12,7 +12,7 @@ window.__ModuleLoader__.load({
     }
 
     const BRIDGE = '/api'
-    const CLIENT_VERSION = '1.1.1'
+    const CLIENT_VERSION = '1.1.2'
 
     function report(message) {
       try {
@@ -3972,6 +3972,35 @@ window.__ModuleLoader__.load({
       return request
     }
 
+    // 只在面板请求可能初始化运行包时短暂查询进度，结束后忽略迟到的响应。
+    const runtimeListeners = new Set()
+    function watchRuntime() {
+      let stopped = false, timer
+      const poll = async () => {
+        try {
+          const response = await fetch(BRIDGE + '/pixverse/runtime', { cache: 'no-store' })
+          if (response.ok) {
+            const value = await response.json()
+            if (!stopped) for (const notify of runtimeListeners) notify(value)
+          }
+        } catch { /* 状态接口失败不影响原请求。 */ }
+        if (!stopped) timer = setTimeout(poll, 700)
+      }
+      timer = setTimeout(poll, 350)
+      return () => { stopped = true; clearTimeout(timer) }
+    }
+
+    // 短请求不额外访问宿主，下载和安装共用状态显示。
+    async function withRuntimeProgress(url, options) {
+      const stop = watchRuntime()
+      try { return await fetch(url, options) }
+      finally {
+        stop()
+        for (const notify of runtimeListeners) notify(null)
+      }
+    }
+
+    // 面板读回账号与任务，不自动重发生成请求。
     async function loadCatalog({ force = false, afterMutation = false, pollTask = false } = {}) {
       if (catalogRequest) {
         if (!afterMutation) return catalogRequest
@@ -3983,7 +4012,7 @@ window.__ModuleLoader__.load({
       if (!force && catalogSnapshot.status === 'ok' && !active && Date.now() - catalogLoadedAt < 30000) return catalogSnapshot
       catalogRequest = Promise.resolve().then(async () => {
         try {
-          const response = await fetch(BRIDGE + '/pixverse/state', { cache: 'no-store' })
+          const response = await withRuntimeProgress(BRIDGE + '/pixverse/state', { cache: 'no-store' })
           if (!response.ok) throw new Error('State unavailable')
           const value = await response.json()
           const tasks = Array.isArray(value.tasks) ? value.tasks : []
@@ -6256,7 +6285,7 @@ window.__ModuleLoader__.load({
       const foot=h('div',{className:'pv-card-foot'},
         h('div',{className:'pv-card-info'},
           changes.length?h('div',{className:'pv-changes'},changes.join(' · '),btn(tr('还原','Restore'),restore,{disabled:!!desk?.busy||!!desk?.unknown})):null,
-          h('span',null,queue?tr('仅更新排队项，顺序不变','Update in place, keep position'):code==='15'?tr('选人、替换分两步确认','Separate approvals for selection and swap'):edit?tr('原任务保留，重发需确认费用','Original kept. Confirm new cost.'):tr('发送后确认费用','Confirm cost after sending'))),
+          h('span',null,code==='00'?tr('所选为请求模型，模板可能指定其他模型','Template may override the requested model'):queue?tr('仅更新排队项，顺序不变','Update in place, keep position'):code==='15'?tr('选人、替换分两步确认','Separate approvals for selection and swap'):edit?tr('原任务保留，重发需确认费用','Original kept. Confirm new cost.'):tr('发送后确认费用','Confirm cost after sending'))),
         btn(tr('取消','Cancel'),cancelEdit,{disabled:desk?.busy}),
         btn(edit?label:tr('发送 ↑','Send ↑'),send,
           {className:'send','aria-label':label,title:sendHint,disabled:sendBlock}))
@@ -6923,7 +6952,7 @@ window.__ModuleLoader__.load({
               }
           let result = null
           try {
-            const response = await fetch(`${BRIDGE}/pixverse/${endpoint}`, request)
+            const response = await withRuntimeProgress(`${BRIDGE}/pixverse/${endpoint}`, request)
             if (response.ok) result = await response.json()
           } catch {
             // A request can succeed on the host before its response is interrupted.
@@ -7247,6 +7276,48 @@ window.__ModuleLoader__.load({
 
     function PanelExamples({ t, composer }) {
       return h(ShowcaseList, { showcase: useShowcase(), t, composer })
+    }
+
+    // 展示初始化阶段及安全的错误类别，重试仅安装运行包并重新读取状态。
+    function RuntimeNotice({ catalog, t }) {
+      const [progress, update] = useState(null)
+      const [busy, setBusy] = useState(false)
+      useEffect(() => {
+        runtimeListeners.add(update)
+        return () => runtimeListeners.delete(update)
+      }, [])
+      const state = progress ?? catalog.runtime
+      const zh = t('showcaseLanguage') === 'zh-CN'
+      const tr = (cn, en) => zh ? cn : en
+      const retry = async () => {
+        if (busy) return
+        setBusy(true)
+        try {
+          await withRuntimeProgress(BRIDGE + '/pixverse/runtime', { method: 'POST' })
+          await loadCatalog({ force: true, afterMutation: true })
+        } catch { /* 保留失败状态供用户再次重试。 */ }
+        finally { setBusy(false) }
+      }
+      const reasons = {
+        network: tr('无法从 GitHub 下载，请检查网络', 'Check access to GitHub Releases'),
+        integrity: tr('下载文件校验失败', 'Download verification failed'),
+        cache: tr('缓存损坏，请移走对应的运行包缓存', 'Damaged cache. Move the affected runtime cache aside'),
+        disk: tr('请检查磁盘空间和写入权限', 'Check disk space and write access'),
+        platform: tr('当前平台或插件版本不兼容', 'Unsupported platform or plugin version'),
+        launch: tr('运行包启动失败', 'Runtime startup failed'),
+      }
+      let label
+      if (state?.phase === 'downloading') label = tr('正在下载运行包 ', 'Downloading runtime ') +
+        Math.floor(100 * state.received / state.total) + '% · ' + (state.total / 1048576).toFixed(1) + ' MiB'
+      if (state?.phase === 'installing') label = tr('正在校验和安装运行包', 'Verifying and installing runtime')
+      if (state?.phase === 'checking') label = tr('正在检查运行包', 'Checking runtime')
+      if (state?.phase === 'failed') label = reasons[state.reason] ?? reasons.launch
+      if (!label && !catalog.legacyInstall) return null
+      return h('div', { className:'pv-axis', role:'status' },
+        label ? h('div', null, label, state.phase === 'failed'
+          ? h(Button, { icon:'refresh', disabled:busy, onClick:retry }, t('retry')) : null) : null,
+        catalog.legacyInstall ? h('div', null, tr('检测到旧版安装记录，请在插件管理中核对，仅启用一个 PixVerse。请保留任务和密钥。',
+          'Legacy install detected. Keep only one PixVerse enabled. Preserve your tasks and key.')) : null)
     }
 
     function PanelHeader({ catalog, t, view, id }) {
@@ -8257,6 +8328,7 @@ window.__ModuleLoader__.load({
             h('header',null,h(Logo,{size:46}),
               h('div',null,h('h1',null,'PixVerse'),h('p',null,tr('用文字和图片生成视频，调整镜头、动作与节奏。','Create videos from text and images.'))),
               session()?h(Button,{variant:'ghost',onClick:()=>layout.selectPanel(null)},tr('‹  返回会话','‹  Back to chat')):null),
+            h(RuntimeNotice, { catalog, t }),
             h('section',{className:'pv-acct'},
               h('div',{className:'pv-row'},h('div',null,h('strong',null,tr('PixVerse 账号','PixVerse account')),
                 site?h('p',null,regionName(catalog.region,t),' · ',link('https://'+site+'/',site)):null),
@@ -8447,6 +8519,7 @@ window.__ModuleLoader__.load({
           h('span', { className: 'pv-panel__narrow-label' }, t('narrowSidebar'))),
         h(SettingsSeat,{sessionId:composer.sessionId}),
         h(PanelHeader, { catalog, t, view, id }),
+        h(RuntimeNotice, { catalog, t }),
         h('div', { className: 'pv-panel__scroll', ref: scroll, 'data-task-history-scroll': '' },
           h('div', { className: 'pv-axis pv-panel__content' + (view === 'tasks' ? ' pv-panel__content--tasks' : '') },
             section('home', view === 'home' ? h(Home, { t, catalog, composer, resume, returnFocus,

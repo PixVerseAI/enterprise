@@ -7,9 +7,10 @@
 
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { invoke } from './bridge.mjs'
+import { runtimeStatus, runtimePath } from './runtime.mjs'
 import { generationOptions } from './adapter.mjs'
 import { createHash, randomUUID } from 'node:crypto'
-import { access, mkdir, open, readFile as readFileAsync, rename, stat, unlink, writeFile } from 'node:fs/promises'
+import { access, lstat, mkdir, open, readFile as readFileAsync, rename, stat, unlink, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { basename, dirname, isAbsolute, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -163,12 +164,15 @@ async function resolveKey(config) {
 
 /** Error carrying the platform error code and trace id. */
 class PlatformError extends Error {
-  constructor(message, { code, traceId, status } = {}) {
+  // 保留 CLI 判定的提交阶段，避免把确定失败当成网络未知。
+  constructor(message, { code, traceId, status, submissionState, stage } = {}) {
     super([message, code !== undefined ? `code ${code}` : '', traceId ? `trace ${traceId}` : ''].filter(Boolean).join(' · '))
     this.name = 'PlatformError'
     this.code = code
     this.traceId = traceId
     this.status = status
+    this.submissionState = submissionState
+    this.stage = stage
   }
 }
 
@@ -217,6 +221,7 @@ async function platformConnection(config) {
 // This scope is entered only by the submit callback after native approval.
 const approval = new AsyncLocalStorage()
 
+// 以运行包回执为准，不根据 HTTP 状态或错误文本猜测是否提交。
 async function callCli(config, operation, params, signal, connection, attachment) {
   const target = connection ?? await platformConnection(config)
   if (connection !== undefined) ensureRecipeLive(signal)
@@ -233,10 +238,16 @@ async function callCli(config, operation, params, signal, connection, attachment
   }, signal, attachment?.file)
   if (!result.ok) {
     const detail = result.error
-    const uncertain = detail.submission_state === 'unknown'
-    const message = detail.message ?? 'PixVerse CLI rejected the request'
-    throw new PlatformError(uncertain ? message + ' · 受理结果未知，请核对，勿重试' : message, {
-      code: detail.response?.ErrCode ?? detail.code, traceId: detail.trace_id, status: detail.http_status,
+    const code = detail.response?.ErrCode ?? detail.code
+    const message = String(code) === '500044'
+      ? '当前并发已满，请在任务记录中查看进行中的任务，待任务结束后再单独发起并确认。'
+      : String(code) === '400012' && operation === 'template_generate'
+        ? '模板请求返回账号错误。请核对当前区域、账号及模板权限，保留追踪号供排查。'
+        : detail.message ?? 'PixVerse CLI rejected the request'
+    const warning = !approved && detail.submission_state === 'unknown' ? ' · 受理结果未知，请核对，勿重复操作' : ''
+    throw new PlatformError(message + warning, {
+      code, traceId: detail.trace_id, status: detail.http_status,
+      submissionState: detail.submission_state, stage: detail.stage,
     })
   }
   return { payload: result.response, traceId: result.trace_id, status: result.http_status }
@@ -481,14 +492,41 @@ async function confirmationTarget(config, connection) {
 
 /** 单任务确认：报价 → 真实用户确认 → 复核 → 提交。 */
 async function runConfirmed(ctx, config, exec, plan, connection) {
-  const outcome = await runConfirmedBatch(ctx, config, exec, [{
-    id: 'task-1',
-    scene: plan.scene,
-    quote: plan.quote,
-    params: plan.params,
-    run: plan.run,
-  }], connection)
-  return outcome.submitted[0].result
+  connection ??= await platformConnection(config)
+  const tasks = [{ ...plan, id: 'task-1' }]
+  const submit = () => runConfirmedBatch(ctx, config, exec, tasks, connection)
+  try {
+    return (await submit()).submitted[0].result
+  } catch (error) {
+    const failed = error?.detail?.failed
+    if (failed?.submissionState !== 'rejected' || String(failed.code) !== '500044' ||
+        exec.signal?.aborted || error.detail.submitted.length) throw error
+    // 仅允许单项明确拒绝后手动重报一次。重新报价不能代替下一次付费确认。
+    const question = {
+      id: 'pixverse-requote', header: '并发已满',
+      question: '其他任务结束后，是否重新报价？',
+      detail: plan.scene + ' · 服务端拒绝了本次提交（500044）。可以先查看任务记录。重新报价不会直接提交。',
+      options: [{ label: '暂不重试' }, { label: '重新报价' }],
+    }
+    let answer
+    try {
+      answer = await ctx.userQuestions.ask({ questions: [question], agent: exec.agent, signal: exec.signal })
+    } catch { throw error }
+    const choice = answer?.answers?.[0]
+    if (answer?.answers?.length !== 1 || choice?.id !== question.id || choice.custom !== undefined ||
+        !Array.isArray(choice.selected) || choice.selected.length !== 1 || choice.selected[0] !== '重新报价') throw error
+    ensureRecipeLive(exec.signal)
+    connection.guard?.()
+    ensureRecipeConnection(connection, await platformConnection(config))
+    try {
+      return (await submit()).submitted[0].result
+    } catch (retryError) {
+      if (['QUOTE_FAILED', 'QUOTE_INVALID'].includes(retryError.code)) {
+        throw new PreflightError('REQUOTE_FAILED', '重新报价失败，未再次提交。请稍后重试。')
+      }
+      throw retryError
+    }
+  }
 }
 
 /** 批量确认：一次展示逐项与合计费用，只提交用户批准的固定批次。 */
@@ -1221,9 +1259,12 @@ async function apiTemplateResult(config, taskId, signal, connection) {
   const urls = status === 'completed'
     ? contents.filter(item => item && item.content_type === 'video' && item.status === 1 && typeof item.url === 'string' && item.url !== '').map(item => item.url)
     : []
-  return { taskId, status, urls, traceId }
+  // 平台明确返回零时保留零，缺失时交由调用方回退到同一任务的回执。
+  const credits = Number.isSafeInteger(body.credits) && body.credits >= 0 ? body.credits : undefined
+  return { taskId, status, urls, traceId, credits }
 }
 
+// 模板提交前区分请求模型与平台最终执行模型。
 async function apiTemplateGenerate(config, args, signal, confirm) {
   const { items } = await apiTemplateList(config, { templateIds: [args.templateId], pageSize: 10 }, signal)
   const item = items.find(candidate => Number(candidate.template_id) === args.templateId)
@@ -1231,7 +1272,19 @@ async function apiTemplateGenerate(config, args, signal, confirm) {
   if (!['standard', 'workflow'].includes(item.template_mode)) throw new Error('Unsupported template mode')
   if (item.template_mode === 'workflow') {
     const inputs = args.inputs ?? []
-    if (inputs.length === 0) throw new Error('workflow templates require at least one input object')
+    // 对齐 CLI 的公开输入结构。具体模板的数量和必填项由平台判定。
+    if (!Array.isArray(inputs) || !inputs.length) throw new Error('Workflow 需要具名输入，尚未提交。')
+    for (const [index, input] of inputs.entries()) {
+      const keys = Object.keys(input ?? {}).filter(key => key !== 'input_key')
+      const field = keys[0]
+      const value = input?.[field]
+      const valid = field === 'text' ? typeof value === 'string' && value.trim()
+        : ['img_id', 'video_media_id', 'source_video_id', 'audio_media_id'].includes(field)
+          && Number.isSafeInteger(value) && value > 0
+      if (typeof input?.input_key !== 'string' || !input.input_key.trim() || keys.length !== 1 || !valid) {
+        throw new Error('Workflow 第 ' + (index + 1) + ' 项需要 input_key 和一项有效文本或素材 ID，尚未提交。')
+      }
+    }
     const submit = async connection => {
       const { payload, traceId } = await callCli(config, 'template_generate',
         { template_id: args.templateId, raw_inputs: inputs }, signal, connection)
@@ -1273,7 +1326,7 @@ async function apiTemplateGenerate(config, args, signal, confirm) {
     ...(isVideoTemplate ? { quality: args.quality ?? '720p', duration: args.duration ?? 5 } : {}),
   }
   if (confirm) {
-    const value = await confirm({ scene: `模板 ${args.templateId}（standard）`, quote, params: { kind: 'standard', endpoint: `video/${endpoint}/generate`, payload }, run: submit })
+    const value = await confirm({ scene: `模板 ${args.templateId}（standard）· 请求模型 ${payload.model}，模板可能覆盖模型或时长，实际执行以平台记录为准`, quote, params: { kind: 'standard', endpoint: `video/${endpoint}/generate`, payload }, run: submit })
     return { kind: 'standard', taskId: 0, ...value }
   }
   const value = await submit()
@@ -1834,6 +1887,7 @@ let accountCache = { at: 0, value: null, error: null }
  * requests. A failure keeps its code so the panel can distinguish "no key"
  * from "key present but rejected".
  */
+// 运行包失败不探测其他区域，等待用户主动重试。
 async function accountSummary(config, allowSwitch = true) {
   const connection = await platformConnection(config).catch(() => null)
   const scope = connection ? historyScope(connection) : null
@@ -1851,7 +1905,7 @@ async function accountSummary(config, allowSwitch = true) {
     }
     // A key pasted from the other service fails with an auth error here; probe
     // the other region once and switch when it works.
-    if (allowSwitch) {
+    if (allowSwitch && error?.code !== 'RUNTIME_UNAVAILABLE') {
       const current = await currentRegion(config)
       const other = current === 'cn' ? 'global' : 'cn'
       try {
@@ -1911,7 +1965,25 @@ function legacyLookup(config, history) {
 
 // DSH owns the authenticated transport and removes the routes with the plugin.
 // No loopback discovery or fallback: a panel can only reach its own Host.
+// 只读检查当前安装所在的 DSH profile，不扫描其他配置，绝不修改旧数据。
+async function legacyInstall() {
+  const dir = dirname(fileURLToPath(import.meta.url))
+  const modules = dirname(dirname(dir))
+  if (basename(modules) !== 'node_modules') return false
+  const profile = dirname(modules)
+  const oldName = '@local/dsh-pixverse'
+  const oldLink = await lstat(join(modules, oldName)).catch(() => null)
+  if (oldLink?.isSymbolicLink()) return true
+  const manifest = await readFileAsync(join(profile, 'package.json'), 'utf8').then(JSON.parse).catch(() => null)
+  if ([manifest?.dependencies, manifest?.pnpm?.overrides, manifest?.overrides].some(
+    map => map && Object.hasOwn(map, oldName))) return true
+  const yaml = await readFileAsync(join(profile, 'pnpm-workspace.yaml'), 'utf8').catch(() => '')
+  return /^\s*['"]?@local\/dsh-pixverse['"]?\s*:/m.test(yaml)
+}
+
+// 面板仅能查询运行状态或重试初始化，不能借此触发生成。
 function startBridge(ctx, config, history, ready) {
+  const legacy = legacyInstall()
   const verifyLatest = legacyLookup(config, history)
   const clientLogs = []
   let lastClientVersion = null
@@ -1924,6 +1996,7 @@ function startBridge(ctx, config, history, ready) {
   })
   const routes = {
     'card-voices': ['GET'], 'card-asset': ['POST'], state: ['GET'],
+    runtime: ['GET', 'POST'],
     key: ['GET', 'POST', 'DELETE'], region: ['POST'], log: ['GET', 'POST'],
     client: ['GET'], showcase: ['GET'], refresh: ['POST'],
   }
@@ -1935,10 +2008,18 @@ function startBridge(ctx, config, history, ready) {
     })
   }
 
+  // 限定当前宿主的面板操作。
   async function handle(req) {
     try {
       await ready
       const url = new URL(req.url)
+      if (url.pathname === '/api/pixverse/runtime') {
+        if (req.method === 'POST' && runtimeStatus().phase === 'failed') {
+          await runtimePath().catch(() => null)
+          if (runtimeStatus().phase === 'ready') accountCache = { at: 0, value: null, error: null }
+        }
+        return reply(200, runtimeStatus())
+      }
       if (url.pathname === '/api/pixverse/card-voices' && req.method === 'GET') {
         const scene=url.searchParams.get('scene')
         if(!['avatar','lip_sync'].includes(scene))return reply(400,{})
@@ -1975,6 +2056,7 @@ function startBridge(ctx, config, history, ready) {
           tasks,
           account: summary.account,
           accountError: summary.error,
+          runtime: runtimeStatus(), legacyInstall: await legacy,
           cardScope: key.configured && owner?.scope ? createHash('sha256').update('card-v1:'+owner.scope).digest('hex').slice(0,20) : undefined,
           key, checkingHistory, historyAccountId: owner?.accountId,
         })
@@ -1996,7 +2078,8 @@ function startBridge(ctx, config, history, ready) {
         }
         await mkdir(dirname(keyFilePath(config)), { recursive: true })
         await writeFile(keyFilePath(config), value, { mode: 0o600 })
-        const probes = [await probeKey(value, 'global'), await probeKey(value, 'cn')]
+        const probes = [await probeKey(value, 'global')]
+        if (probes[0].code !== 'RUNTIME_UNAVAILABLE') probes.push(await probeKey(value, 'cn'))
         const winner = probes.find(probe => probe.ok)
         if (winner !== undefined) await writeRegion(config, winner.region)
         accountCache = { at: 0, value: null, error: null }
@@ -2072,7 +2155,7 @@ function startBridge(ctx, config, history, ready) {
         let patch
         if (idType === 'task') {
           const value = await apiTemplateResult(config, id, undefined, connection)
-          patch = { status: value.status, url: value.urls[0] ?? '', urls: value.urls, credits: entry.credits ?? 0 }
+          patch = { status: value.status, url: value.urls[0] ?? '', urls: value.urls, credits: value.credits ?? entry.credits }
         } else {
           patch = await apiTask(config, id, undefined, connection)
         }
@@ -2581,7 +2664,7 @@ export function apply(ctx, rawConfig = {}) {
             .map(item => `${item.id} video=${item.result?.videoId ?? '-'} trace=${item.result?.traceId ?? '-'}`)
             .join('; ')
           const failed = detail.failed
-            ? `${detail.failed.id}（${detail.failed.unknown ? '结果未知' : '失败'}${detail.failed.traceId ? ` trace=${detail.failed.traceId}` : ''}，不自动重试）`
+            ? `${detail.failed.id}（${({ not_submitted: '未提交', rejected: '服务端拒绝' })[detail.failed.submissionState] ?? '结果未知'}${detail.failed.traceId ? ` trace=${detail.failed.traceId}` : ''}，不自动重试）`
             : '无'
           const remaining = Array.isArray(detail.notSubmitted) && detail.notSubmitted.length > 0 ? detail.notSubmitted.join(', ') : '无'
           throw new PreflightError(error.code, `${error.message}｜已提交：${committed}｜失败：${failed}｜未提交：${remaining}`, error.detail)
@@ -2646,7 +2729,7 @@ export function apply(ctx, rawConfig = {}) {
       pageSize: { type: 'integer', enum: [10, 20, 50, 100], description: 'List page size.' },
       imageIds: { type: 'array', items: { type: 'integer' }, description: 'Uploaded image ids for a standard template.' },
       prompt: { type: 'string', description: 'Prompt for a standard text template.' },
-      model: { type: 'string', description: 'Model id for a standard template.' },
+      model: { type: 'string', description: 'Requested model. A template can override it. Do not report this as the executed model.' },
       duration: { type: 'integer', description: 'Duration for a standard template. The platform may override this with a template-level fixed duration; see effectLength in list results.' },
       quality: { type: 'string', enum: QUALITIES, description: 'Output resolution.' },
       aspectRatio: { type: 'string', enum: ASPECT_RATIOS, description: 'Aspect ratio for a text template.' },
@@ -2714,8 +2797,9 @@ export function apply(ctx, rawConfig = {}) {
         const connection = await platformConnection(config)
         const value = await apiTemplateResult(config, id, exec.signal, connection)
         await ready
-        const receipt = await videoReceiptMetadata(history.get(id,connection,'task'), connection.region, 'task')
-        return compact({ action: 'get', videoId: 0, credits: 0, ...value, templates: [], receipt })
+        const entry = history.get(id, connection, 'task')
+        const receipt = await videoReceiptMetadata(entry, connection.region, 'task')
+        return compact({ action: 'get', videoId: 0, ...value, credits: value.credits ?? entry?.credits, templates: [], receipt })
       }
       if (args.templateId === undefined) throw new Error('templateId is required for generate')
       let submitted

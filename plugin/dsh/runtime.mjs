@@ -23,15 +23,17 @@ export function assetName(target) {
   return 'pixverse-runtime-' + target + (target === 'darwin-x64' ? '.tar.gz' : '.gz')
 }
 
+// 仅面板和宿主变更时允许复用已发布且摘要锁定的运行包。
 export function assetURL(lock, target) {
   const file = assetName(target)
   const pin = lock.assets[target]
-  if (!pin || !/^\d+\.\d+\.\d+(?:-rc\.\d+)?$/.test(lock.version)
+  const valid = value => typeof value === 'string' && /^\d+\.\d+\.\d+(?:-rc\.\d+)?$/.test(value)
+  if (!pin || !valid(lock.version) || !valid(lock.runtimeVersion ?? lock.version)
       || !digest.test(pin.sha256) || !digest.test(pin.tree)
       || !Number.isSafeInteger(pin.size) || pin.size < 1 || pin.size > maxBytes) {
     throw Error('Missing or invalid PixVerse release for ' + target + '. Check for a plugin update.')
   }
-  return repository + 'dsh-v' + lock.version + '/' + file
+  return repository + 'dsh-v' + (lock.runtimeVersion ?? lock.version) + '/' + file
 }
 
 // Include the Intel Python libraries and data, not just the bootloader.
@@ -52,7 +54,8 @@ export async function treeDigest(root) {
   return hash.digest('hex')
 }
 
-export async function download(url, pin) {
+// 只上报已收到的字节，不暴露下载地址、响应或本地目录。
+export async function download(url, pin, progress) {
   const signal = AbortSignal.timeout(120000)
   const options = { signal, redirect: 'manual', credentials: 'omit' }
   let response = await fetch(url, options)
@@ -70,6 +73,7 @@ export async function download(url, pin) {
     size += chunk.byteLength
     if (size > pin.size) throw Error('Runtime exceeds pinned size')
     parts.push(chunk)
+    progress?.(size)
   }
   const bytes = Buffer.concat(parts)
   if (size !== pin.size || createHash('sha256').update(bytes).digest('hex') !== pin.sha256)
@@ -77,6 +81,24 @@ export async function download(url, pin) {
   return bytes
 }
 
+let status = { phase: 'idle' }
+
+// 面板查询不会触发下载。
+export function runtimeStatus() {
+  return { ...status }
+}
+
+// 初始化失败仅返回可操作的类别，不把异常详情传给面板。
+function failureReason(error) {
+  if (/Corrupt/.test(error.message)) return 'cache'
+  if (/integrity|exceeds|redirect/i.test(error.message)) return 'integrity'
+  if (/Unsupported|Inconsistent|invalid PixVerse/.test(error.message)) return 'platform'
+  if (['EACCES','ENOSPC','EPERM'].includes(error.code)) return 'disk'
+  if (status.phase === 'downloading') return 'network'
+  return 'launch'
+}
+
+// 缓存和下载统一校验，安装成功前不公布可执行路径。
 async function install(root, pin, url) {
   const dest = join(root, pin.sha256)
   const path = join(dest, executable)
@@ -89,7 +111,9 @@ async function install(root, pin, url) {
   await mkdir(root, { recursive: true, mode: 0o700 })
   const stage = await mkdtemp(join(root, 'stage-'))
   try {
-    const bytes = await download(url, pin)
+    status = { phase: 'downloading', received: 0, total: pin.size }
+    const bytes = await download(url, pin, received => { status.received = received })
+    status = { phase: 'installing' }
     if (platform === 'darwin-x64') {
       // Only accept a digest-pinned archive produced by pack_runtime (regular files only).
       const child = run('/usr/bin/tar', ['-xzf', '-', '-C', stage], { env: {}, timeout: 30000 })
@@ -126,7 +150,9 @@ async function install(root, pin, url) {
 }
 
 let pending
+// 首先检查本机缓存是否可信。
 async function prepare() {
+  status = { phase: 'checking' }
   const lock = JSON.parse(await readFile(new URL('./runtime-lock.json', import.meta.url), 'utf8'))
   const pkg = JSON.parse(await readFile(new URL('./package.json', import.meta.url), 'utf8'))
   if (pkg.version !== lock.version) throw Error('Inconsistent PixVerse release. Reinstall the plugin.')
@@ -135,9 +161,16 @@ async function prepare() {
   return install(resolve(home, 'pixverse', 'runtimes', platform), lock.assets[platform], url)
 }
 
+// 多个请求共享同一次初始化；失败时明确本次尚未启动 CLI。
 export function runtimePath() {
-  pending ??= prepare().catch(error => {
-    throw Error('PixVerse runtime unavailable. No task submitted. ' + error.message)
+  pending ??= prepare().then(path => {
+    status = { phase: 'ready' }
+    return path
+  }).catch(error => {
+    status = { phase: 'failed', reason: failureReason(error) }
+    throw Object.assign(Error('PixVerse runtime unavailable. No task submitted. ' + error.message), {
+      code: 'RUNTIME_UNAVAILABLE', submissionState: 'not_submitted', stage: 'runtime',
+    })
   }).finally(() => { pending = undefined })
   return pending
 }

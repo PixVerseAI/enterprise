@@ -7,11 +7,11 @@ export async function invoke(request, signal, attachment) {
   const input = JSON.stringify(request, (_, value) => {
     if (typeof value === 'number' && (!Number.isFinite(value) ||
         (Number.isInteger(value) && !Number.isSafeInteger(value)))) {
-      throw new Error('Invalid numeric input')
+      throw Object.assign(new Error('Invalid numeric input'), { submissionState: 'not_submitted', stage: 'validation' })
     }
     return value
   }) + '\n'
-  if (Buffer.byteLength(input) > 1048576) throw new Error('Request too large')
+  if (Buffer.byteLength(input) > 1048576) throw Object.assign(new Error('Request too large'), { submissionState: 'not_submitted', stage: 'validation' })
   signal?.throwIfAborted()
   const executable = await runtimePath()
   signal?.throwIfAborted()

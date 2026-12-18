@@ -77,7 +77,6 @@ const RECIPES = new Map([
       model: 'v6',
       quality: '720p',
       duration: 5,
-      motion_mode: 'normal',
       generate_audio_switch: false,
       negative_prompt: 'extra fingers, fused hands, floating hands, broken cup, extra cups, warped rim, reversed wheel, jump cut, text, logos',
     },

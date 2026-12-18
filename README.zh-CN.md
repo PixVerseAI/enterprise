@@ -28,7 +28,7 @@ CLI `1.0.0` 新增 `video quote` 费用预估和 `media verify-audio` 音频校�
 
 ## DeepSeek Harness 插件
 
-在 DSH 对话中生成视频，在 PixVerse 面板查看任务和积分。请先安装 Git，并使用支持自定义插件索引的 DSH Desktop。首次使用时插件会自动下载并校验运行时，无需预装 Python、PixVerse CLI 或配置 MCP。
+在 DSH 对话中生成视频，在 PixVerse 面板查看任务和积分。请先安装 Git，并使用DSH Desktop `0.2.1-rc.4`、`0.3.0-rc.3` 或 `0.3.0-rc.4`。首次使用时插件会自动下载并校验运行时，无需预装 Python、PixVerse CLI 或配置 MCP。
 
 **已通过 ZIP 或注册表安装？** 请先按[迁移指南](plugin/dsh/README.md#updating-and-moving-from-a-previous-installation)备份数据并卸载旧版。
 
@@ -44,7 +44,7 @@ CLI `1.0.0` 新增 `video quote` 费用预估和 `media verify-audio` 音频校�
 
 后续在「发现」中刷新并打开 PixVerse 即可检查更新。有兼容的新版本时，选择新版本并确认更新。
 
-[插件使用指南](plugin/dsh/README.md) · [v1.1.1 发布说明与平台支持](https://github.com/PixVerseAI/enterprise/releases/tag/dsh-v1.1.1)
+[插件使用指南](plugin/dsh/README.md) · [v1.1.1 运行包与平台支持](https://github.com/PixVerseAI/enterprise/releases/tag/dsh-v1.1.1)
 
 ## 让 AI 助手安装
 
