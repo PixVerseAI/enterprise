@@ -1,7 +1,10 @@
 """Build only in an isolated test package. Deny all real connections."""
 
 import json
+import re
 import sys
+import tempfile
+from pathlib import Path
 from secrets import randbelow
 
 import httpx
@@ -24,6 +27,13 @@ def reply(self, request):
         body = {"account_id": 12, "credit_package": 321}
     elif path.endswith("/quote"):
         data = json.loads(request.content)
+        if data.get("model") == "v7" and data.get("duration") == 57:
+            raise httpx.ReadTimeout("quote unavailable", request=request)
+        if data.get("model") == "v7" and data.get("duration") == 11:
+            assert data["video_references"] == [{"video_media_id": 6, "ref_name": "move"}]
+        if refs := data.get("video_references"):
+            assert all(ref["video_media_id"] == 6 and ref["ref_name"] for ref in refs)
+            assert "audio_references" not in data
         if "/avatar/" in path and "audio_media_id" not in data:
             speech = data["lip_sync_tts_content"]
             assert speech == speech.strip() and 30 <= len(speech) <= 200
@@ -43,7 +53,8 @@ def reply(self, request):
         assert b"multipart" in request.headers["content-type"].encode()
         body = {"img_id": 5, "img_url": "https://media.pixverse.ai/test.png"}
     elif path.endswith("/media/upload"):
-        body = {"media_id": 6, "media_type": "audio" if b".mp3" in request.content else "video"}
+        audio = any(suffix in request.content for suffix in (b'.mp3', b'.wav', b'.m4a'))
+        body = {"media_id": 6, "media_type": "audio" if audio else "video"}
     elif path.endswith("/templates/list"):
         body = {"effect_items": [
             {"template_id": 7, "type": 1, "template_mode": "standard", "effect_type": "1",
@@ -59,6 +70,25 @@ def reply(self, request):
         body = {"task_id": 51, "credits": 5}
     elif path.endswith("/generate"):
         data = json.loads(request.content)
+        if data.get("prompt", "").startswith("@hero"):
+            assert data["image_references"] == [{"img_id": 5, "ref_name": "hero"}]
+            assert data["video_references"] == [{"video_media_id": 6, "ref_name": "move"}]
+            assert data["audio_references"] == [{"audio_media_id": 6, "ref_name": "sound"}]
+        marker = data.get("prompt") or ""
+        if data.get("model") == "v7":
+            assert "negative_prompt" not in data
+        if marker == "fixture-project":
+            assert data["model"] == "v7" and data["quality"] == "1080p"
+            assert data["generate_audio_switch"] is True
+        if marker == "fixture-v6":
+            assert data["model"] == "v6" and data["negative_prompt"] == "blur"
+        if re.fullmatch(r"fixture-capacity-[0-9a-f-]{36}", marker):
+            try:
+                (Path(tempfile.gettempdir()) / marker).touch(exist_ok=False)
+            except FileExistsError:
+                pass
+            else:
+                return httpx.Response(200, json={"ErrCode": 500044, "ErrMsg": "limit"})
         if data.get("prompt") == "fixture-limit":
             return httpx.Response(200, json={"ErrCode": 500044, "ErrMsg": "limit"})
         if data.get("prompt") == "fixture-timeout":

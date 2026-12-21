@@ -18,7 +18,7 @@
 
 发送后，当前消息中的 PV1 标识、参数和有序素材引用用于准备请求。请勿手改标识。示例详情展示的是原例，生成以创作卡为准。创作卡报价失败时停止提交。发送后可在原消息旁点「重新编辑」，在底部打开副本。同一生成模式可用相同素材和提示词生成 1 至 4 条，分别设置分辨率、时长和音频。增加数量时复制最后一条的设置，减少时从末尾移除，减到一条保留第一条的设置。主栏显示「分项」时，表示各条任务设置不同。从主栏改值会统一修改整批任务的对应字段。切换到不兼容的画幅时，需重新选择后才能发送。标准模板支持文字和一至两张图，需填写适用模板 ID。工作流模板和跨模式批量仍通过原工具使用。主体替换保留原视频与对应选区。
 
-多参考图支持 1 至 7 张。点「添加图片」多选，或直接拖入、粘贴。点缩略图预览，点名称在光标位置插入引用。拖动图片或按 Alt 加左右方向键调整顺序，图片和名称一起移动。点「⋯」可替换、改名或移动。名称以英文字母开头，最多 24 个英文字母、数字或下划线。移除被引用的图时，可以换图保留引用，或一起移除引用标记。撤销需要覆盖后续编辑时会先询问。
+Multi-reference video accepts up to 7 images on V6. V7 supports up to 30 images, 5 videos and 5 audio clips. Choose files, paste, or drop them on the card. Click a name to insert a reference. Drag to reorder, or use Alt and the arrow keys. The menu supports replacing and renaming each input. Names start with a letter and support up to 24 ASCII letters, digits and underscores. Selecting multiple files in image-to-video offers a mode switch that keeps your prompt and inputs.
 
 图片数字人台词上限 200 字。视频口播默认 200 字，已识别的自定义音色上限 1000 字。口播支持当前账号可用音色或上传配音，切换到上传配音后不使用台词、音色与语速。
 
@@ -32,7 +32,9 @@
 
 费用确认时，选择取消后点击宿主的「提交」只会提交本次选择，不会生成或扣除本次费用。此前已经完成的步骤不受影响。
 
-## 费用预估与二次确认
+## Credit approval and budgets
+
+The following per-request approval steps apply by default. With an active [session or daily budget](../README.md#run-a-sequence-on-a-budget), the plugin checks the remaining credits before each submission. Only single-task quote transport failures are eligible for the optional override. Voice cloning requires separate approval with automation off.
 
 单条生成、批量生成、模板生成和支持复刻的示例使用费用预估（`preflight`），先免费查询预计积分。确认卡显示本次任务的参数和预估费用，批量任务还会列出单项费用与合计。用户点击「确认提交」后，插件会再次核对报价。报价变化时会展示新报价并要求再次确认，最终扣费以平台返回为准。
 
@@ -48,17 +50,18 @@
 
 不支持左栏入口的旧版宿主保留输入框附近的快捷入口和 API Key 状态。右侧栏暂不可用时，可从该入口打开输入框上方的独立回退 Dock，Dock 随可用宽度缩放，上限为 760px。回退 Dock 保留状态筛选并复用「刷新全部」反馈。右侧栏小于 240px 时，可拖宽分隔线或使用全屏查看。播放失败时，在媒体区域点「重新加载视频」或用播放器下方的操作打开原片。重载只重新请求原媒体地址，保留任务和完成状态。
 
-点「一键填入」可把示例填入草稿。发送后，按当前设置先报价。文生、图生和多参考图可使用 V7 或 V6，首尾帧使用 V6。编辑、口播和 MV 在确认框内显示预计积分，用户确认后才提交。见[示例复刻说明](RECREATE.zh-CN.md)。
+点「一键填入」可把示例填入草稿。发送后，按当前设置先报价。文生、图生和Multi-reference video可使用 V7 或 V6，首尾帧使用 V6。编辑、口播和 MV 在确认框内显示预计积分，用户确认后才提交。见[示例复刻说明](RECREATE.zh-CN.md)。
 
 ## 工具与当前可用范围
 
 | 工具 | 用途 | 当前状态 |
 |---|---|---|
-| `pixverse_generate_video` | 文生视频、图生视频、首尾帧、多参考图 | 报价并确认后提交 |
+| `pixverse_generate_video` | 文生视频、图生视频、首尾帧、Multi-reference video | 报价并确认后提交 |
 | `pixverse_generate_batch` | 批量生成视频，一次确认整组费用 | 报价并确认后提交 |
 | `pixverse_template` | 查找模板、用标准或工作流模板生成、查询工作流结果 | 生成需先报价并确认 |
 | `pixverse_quote` | 查询一条或多条生成或模板任务的预计积分 | 免费查询 |
 | `pixverse_recreate_example` | 从用户已发送的引用复刻有配方的官方示例 | 导入官方素材，确认后提交生成 |
+| `pixverse_budget` | Read status or request a session or daily spending limit | Requires native approval for changes |
 | `pixverse_balance` | 查询当前账户余额 | 免费查询 |
 | `pixverse_get_video` | 查询一次任务状态及成片链接 | 免费查询 |
 | `pixverse_upload_asset` | 上传本地图片、视频或音频素材 | 可用 |

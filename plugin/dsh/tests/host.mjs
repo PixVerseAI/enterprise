@@ -27,6 +27,9 @@ async function web(path, opts) {
 const tools = new Map()
 const invoked = new Set()
 const cleanup = []
+let activeSession
+let authorizeFromFee=false
+const capacity='fixture-capacity-'+randomUUID()
 let approve = false
 let asks = 0
 let requote = false
@@ -40,21 +43,29 @@ const host = {
       routes.set(route.path, route)
     } } } })
   },
-  systemPrompt: { section() {} },
+  systemPrompt: { section({text}) {assert.match(text,/outputDirectory/);assert.match(text,/workspace/)} },
   effect: start => cleanup.push(start()),
   tools: { register(tool) { tools.set(tool.name, tool) } },
   userQuestions: { async ask({ questions: [q] }) {
     asks++
+    if(authorizeFromFee){
+      const choice=q.id==='preflight-approval'?'设置本次会话预算':'授权 500 积分'
+      assert(q.options.some(option=>option.label===choice))
+      return {answers:[{id:q.id,selected:[choice]}]}
+    }
     lastDetail = q.detail
     if (q.id === 'pixverse-requote') return { answers: [{ id: q.id, selected: [requote ? '重新报价' : '暂不重试'] }] }
-    return { answers: [{ id: q.id, selected: [approve ? q.intent.approve : q.intent.reject] }] }
+    return { answers: [{ id: q.id, selected: [approve ? (q.intent?.approve??q.options[0].label) : (q.intent?.reject??q.options[1].label)] }] }
   } },
 }
 function call(name, args, message = '') {
   const events = [{ type: 'turn/start' }, { type: 'user/message', data: {
     source: { kind: 'user' }, content: [{ type: 'text', text: message }],
   } }]
-  const session = { seq: events.length, eventAt: i => events[i] }
+  if(activeSession==='already-asked')events.push({type:'tool/call',data:{name:'ask_user_question'}})
+  if(message==='继续吧')events.unshift({type:'turn/start'},{type:'user/message',data:{source:{kind:'user'},
+    content:[{type:'text',text:'这轮只做需求确认，不要报价、不要生成或扣费。'}]}},{type:'turn/end'})
+  const session = { header:{cwd:storage}, id:name==='budget'?'demo':activeSession, seq: events.length, eventAt: i => events[i] }
   invoked.add('pixverse_' + name)
   return tools.get('pixverse_' + name).execute(args, {
     agent: { session }, signal: AbortSignal.timeout(60000),
@@ -63,7 +74,13 @@ function call(name, args, message = '') {
 const base = { mode: 'text', prompt: 'Coast at dawn', generateAudio: false }
 try {
   apply(host, { apiKey: key, region: 'cn', historyFile: join(storage, 'history.json') })
-  assert.equal(tools.size, 14)
+  assert.equal(tools.size, 16)
+  const output=join(storage,'pixverse-output')
+  assert.equal((await call('budget',{action:'status'})).outputDirectory,output)
+  writeFileSync(output,'collision')
+  assert.equal((await call('budget',{action:'status'})).outputDirectory,null)
+  assert.equal(readFileSync(output,'utf8'),'collision')
+  assert.equal((await call('budget',{action:'status'})).mode,'once')
   assert.equal((await call('balance', {})).credits, 321)
   const state = await web('state')
   assert.equal(state.account.credits, 321)
@@ -183,6 +200,130 @@ try {
   const draft = ['使用 PixVerse 示例 PV-02 · Image', '输入素材与顺序：source_image=' + staged.id,
     '生成参数：V6 · 720p · 5 秒 · 无声 · 1 条 · PV1:' + state.cardScope, '', 'Coast'].join('\n')
   await call('recreate_example', { caseId: 'PV-02' }, draft)
+  const preferenceAction=(sid,body)=>web('preferences'+(sid?'?session='+sid:''),{
+    method:'POST',headers:{'Content-Type':'application/json','X-PixVerse-Action':'preferences'},body:JSON.stringify(body)})
+  const defaults=(await web('preferences')).defaults
+  assert.equal(defaults.configured,false)
+  activeSession='cancel-project'
+  const attempt=call('project',{})
+  const pending=await web('preferences?session=cancel-project')
+  await preferenceAction(activeSession,{id:pending.project.id,action:'cancel'})
+  assert.equal((await attempt).planningOnly,true)
+  await assert.rejects(call('generate_video',base),{code:'PLANNING_ONLY'})
+  activeSession='brief-only'
+  for(const msg of ['这轮只做需求确认，不要报价、不要生成或扣费。','继续吧']){
+    assert.equal((await call('project',{},msg)).planningOnly,true)
+    await assert.rejects(call('quote',{tasks:[{mode:'t2v'}]},msg),{code:'PLANNING_ONLY'})
+    await assert.rejects(call('generate_video',base,msg),{code:'PLANNING_ONLY'})
+  }
+  assert.equal((await call('quote',{tasks:[{mode:'t2v'}]},'只报价，不要生成。')).totalCredits,5)
+  assert.equal((await web('preferences')).defaults.configured,false)
+  activeSession='already-asked'
+  const choices={model:'v7',audio:'on',quality:'1080p'}
+  const proposal=call('project',{aspectRatio:'16:9'})
+  const {project}=await web('preferences?session=already-asked')
+  assert.deepEqual(Object.keys(project).sort(),['defaults','id','recommended'])
+  const prev=asks
+  await preferenceAction(activeSession,{id:project.id,action:'confirm',choices})
+  const {projectId,model}=await proposal
+  assert.equal((await web('preferences')).defaults.configured,true)
+  assert.equal(model,'v7')
+  assert.equal(asks,prev)
+  const shot={mode:'text',prompt:'fixture-project',negativePrompt:'blur',model:'v6',quality:'720p',generateAudio:false}
+  await call('generate_video',{...shot,projectId})
+  await call('generate_batch',{tasks:[shot,shot]})
+  assert.equal(asks-prev,2,'one separate fee decision per paid plan')
+  const promo=(await web('state')).tasks.filter(row=>row.prompt===shot.prompt)
+  assert.equal(promo.length,3)
+  for(const row of promo){
+    assert.equal(row.generationParams.model,'v7')
+    assert.equal(row.generationParams.quality,'1080p')
+    assert.equal(row.generationParams.generateAudio,true)
+    assert(!('negativePrompt' in row.generationParams))
+  }
+  activeSession='second-project'
+  const questionsBeforeLate=asks
+  const nextProject=await call('project',{model:'v6'})
+  assert.equal(nextProject.model,'v7')
+  assert.equal((await web('preferences?session=second-project')).project,null)
+  assert.equal(asks,questionsBeforeLate)
+  activeSession='direct-without-intake'
+  const beforeDirect=asks
+  await call('generate_video',base)
+  assert.equal(asks-beforeDirect,1)
+  await preferenceAction(null,{action:'settings',choices:defaults})
+  activeSession='v6-negative'
+  const silent=await call('project',{model:'v6',generateAudio:false})
+  assert.equal(silent.model,'v6')
+  await call('generate_video',{...base,prompt:'fixture-v6',model:'v6',negativePrompt:'blur'})
+  console.log('One-time preferences after conversational brief, cancellation, distinct fee approval and V7/V6 payloads OK')
+  activeSession='batch-capacity'
+  authorizeFromFee=true
+  const beforeQueue=asks
+  const queued=await call('generate_batch',{tasks:[base,{...base,prompt:capacity}]})
+  assert.equal(queued.items.length,2)
+  assert.match(queued.billingNotice,/会话预算自动提交 2 项。平台回执合计 10 积分。会话预算剩余 490 积分/)
+  assert.match((await call('quote',{tasks:[{mode:'t2v'}]})).billingNotice,/尚未提交生成.*会话预算剩余 490.*自动提交/)
+  assert.equal(asks-beforeQueue,2)
+  const queueState=await web('budget?session=batch-capacity')
+  assert.equal(queueState.used,10)
+  assert.equal(queueState.remaining,490)
+  assert.equal(queueState.reserved,0)
+  assert.equal(queueState.waiting,false)
+  console.log('Workspace output, two-step grant, actual 500044 retry and batch accounting OK')
+  authorizeFromFee=false
+  activeSession='demo'
+  const beforeBudget = asks
+  await call('budget',{action:'request',mode:'session',limit:15})
+  await assert.rejects(call('generate_batch',{tasks:[base]},'继续吧'),{code:'PLANNING_ONLY'})
+  assert.equal((await web('budget?session=demo')).used,0)
+  await preferenceAction(null,{action:'settings',choices:defaults})
+  const intake=await call('project',{model:'v7'})
+  assert.equal(intake.model,'v7')
+  assert.equal(asks-beforeBudget,1)
+  assert.equal((await web('budget?session=demo')).used,0)
+  const mixed = {...base,mode:'fusion',model:'v7',duration:11,references:['5:hero'],videoReferences:['6:move'],audioReferences:['6:sound'],prompt:'@hero @move @sound coast'}
+  await assert.rejects(call('generate_video',{...mixed,model:'v6',projectId:'missing'}))
+  await assert.rejects(call('generate_video',{...mixed,audioReferences:['6:move']}))
+  await call('generate_video',mixed)
+  assert.equal((await web('budget?session=demo')).remaining,10)
+  await call('generate_batch',{tasks:[mixed]})
+  const upload = (type,body)=>web('card-asset',{method:'POST',headers:{'Content-Type':type},body})
+  const clip=await upload('video/mp4','0000ftypisom')
+  const music=await upload('audio/mpeg','ID3demo')
+  const still=await upload('image/png',Buffer.from('89504e470d0a1a0a','hex'))
+  const {initialCard,cardText}=panelCards()
+  const card=initialCard('PV-04','〔hero〕〔move〕〔sound〕coast',state.cardScope)
+  card.options={names:['hero','move','sound'],types:['image','video','audio']}
+  card.refs=[still.id,clip.id,music.id]
+  await call('recreate_example',{caseId:'PV-04'},cardText(card))
+  assert.equal((await call('budget',{action:'status'})).remaining,0)
+  await assert.rejects(call('generate_video',base),{code:'BUDGET_LIMIT'})
+  assert.equal(asks-beforeBudget,1)
+  const offlineQuote={...base,model:'v7',duration:57}
+  await assert.rejects(call('generate_video',offlineQuote),{code:'QUOTE_FAILED'})
+  const status=await web('budget?session=demo')
+  const body={scope:state.cardScope,revision:status.revision,mode:'session',limit:16,risky:true,confirmed:true,riskAccepted:true}
+  await web('budget?session=demo',{method:'POST',headers:{'Content-Type':'application/json','X-PixVerse-Action':'budget'},body:JSON.stringify(body)})
+  await call('generate_video',offlineQuote)
+  const overrun=await web('budget?session=demo')
+  assert.equal(overrun.used,20)
+  assert.equal(overrun.blocked,true)
+  await assert.rejects(call('generate_video',base),{code:'BUDGET_PAUSED'})
+  assert.equal(asks-beforeBudget,1)
+  const disable={...body,mode:'once',revision:overrun.revision}
+  await web('budget?session=demo',{method:'POST',headers:{'Content-Type':'application/json','X-PixVerse-Action':'budget'},body:JSON.stringify(disable)})
+  await call('budget',{action:'request',mode:'day',limit:20})
+  activeSession='second-session'
+  const autoWorkflow=await call('template',{action:'generate',templateId:8,inputs:[{input_key:'image',img_id:5}]})
+  assert.match(autoWorkflow.billingNotice,/单日预算自动提交 1 项。平台回执合计 5 积分。单日预算剩余 15/)
+  assert.equal((await web('budget?session=demo')).used,5)
+  await lookup(51)
+  assert.equal((await web('budget?session=demo')).used,470)
+  await assert.rejects(call('generate_video',base),{code:'BUDGET_PAUSED'})
+  assert.equal(asks-beforeBudget,2)
+  activeSession=undefined
+  console.log('Session budget, V7 mixed media, batch, card and limit OK')
   await exerciseCards(state.cardScope)
   assert.deepEqual(invoked, new Set(tools.keys()))
   const saved = await web('state')
@@ -191,6 +332,7 @@ try {
   console.log('All tools, example, staged upload and history OK', invoked.size, saved.tasks.length)
 } finally {
   for (const stop of cleanup) stop()
+  rmSync(join(tmpdir(),capacity),{force:true})
   rmSync(storage, { recursive: true, force: true })
 }
 

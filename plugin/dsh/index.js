@@ -2,19 +2,22 @@
  * PixVerse tools and panel bridge for DeepSeek Harness.
  *
  * Tools and panel share the verified Enterprise CLI. Credentials travel over
- * stdin only. No shell, PATH lookup, or automatic write retries.
+ * stdin only. No shell or PATH lookup. Only confirmed capacity rejections can be queued.
  */
 
+import { constants as fsConstants } from 'node:fs'
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { invoke } from './bridge.mjs'
 import { runtimeStatus, runtimePath } from './runtime.mjs'
-import { generationOptions } from './adapter.mjs'
+import { createBudgetBook, budgetAccess, spendingNotice, receiptNotice } from './budget.mjs'
+import { createProjects, applyPlan, resolvePlan, projectRatios } from './preferences.mjs'
+import { generationOptions, modelOptions } from './adapter.mjs'
 import { createHash, randomUUID } from 'node:crypto'
 import { access, lstat, mkdir, open, readFile as readFileAsync, rename, stat, unlink, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { basename, dirname, isAbsolute, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { confirmPlan, confirmUnquotedPlan, PreflightError } from './preflight.js'
+import { confirmPlan, confirmUnquotedPlan, capacityRejected, PreflightError } from './preflight.js'
 import { getRecreateRecipe, RECREATE_CASE_IDS, recreateShowcaseMetadata } from './recreate-recipes.js'
 import { matchSwapMask } from './swap-mask.js'
 
@@ -220,6 +223,7 @@ async function platformConnection(config) {
 
 // This scope is entered only by the submit callback after native approval.
 const approval = new AsyncLocalStorage()
+const chargeReports = new AsyncLocalStorage()
 
 // 以运行包回执为准，不根据 HTTP 状态或错误文本猜测是否提交。
 async function callCli(config, operation, params, signal, connection, attachment) {
@@ -235,7 +239,13 @@ async function callCli(config, operation, params, signal, connection, attachment
   const result = await invoke({
     operation, params, region, apiKey, timeoutMs, confirmed: Boolean(approved),
     attachment: attachment?.ext,
-  }, signal, attachment?.file)
+  }, signal, attachment?.file, approved?.check)
+  if (approved?.report && result.ok && !Object.hasOwn(approved,'actual')) {
+    const receipt=result.response?.Resp
+    approved.actual=receipt?.credits
+    if(Number.isSafeInteger(receipt?.video_id)&&receipt.video_id>0)approved.receipt='video:'+receipt.video_id
+    else if(Number.isSafeInteger(receipt?.task_id)&&receipt.task_id>0)approved.receipt='task:'+receipt.task_id
+  }
   if (!result.ok) {
     const detail = result.error
     const code = detail.response?.ErrCode ?? detail.code
@@ -257,6 +267,7 @@ async function callCli(config, operation, params, signal, connection, attachment
       submissionState: detail.submission_state, stage: detail.stage,
     })
     if (durationError) failure.field = 'duration'
+    if (operation === 'video_quote' && ['network','timeout'].includes(detail.type)) failure.quoteUnavailable = true
     throw failure
   }
   return { payload: result.response, traceId: result.trace_id, status: result.http_status }
@@ -278,18 +289,20 @@ function compact(values) {
 function generationPayload(args, { duration = 5 } = {}) {
   return compact({
     prompt: args.prompt === undefined ? undefined : String(args.prompt),
-    model: args.model ?? 'v6',
+    ...modelOptions(args),
     duration: args.duration ?? duration,
     quality: args.quality ?? '720p',
     generate_audio_switch: args.generateAudio,
     seed: args.seed,
-    negative_prompt: args.negativePrompt,
   })
 }
 
 /** 生成参数规范化：报价与实际提交共用同一份 endpoint + payload。 */
 function buildGenerationRequest(args) {
   const prompt = (args.prompt ?? '').trim()
+  if (args.mode !== 'fusion' && (args.references?.length || args.videoReferences?.length || args.audioReferences?.length)) {
+    throw new Error('Use fusion for references. Choose V7 for video and audio.')
+  }
   if (args.mode === 'text') {
     if (prompt === '') throw new Error('prompt is required for text mode')
     return { prompt, endpoint: 'video/text/generate', payload: { ...generationPayload({ ...args, prompt }), aspect_ratio: args.aspectRatio ?? '16:9' } }
@@ -314,18 +327,51 @@ function buildGenerationRequest(args) {
     }
   }
   if (prompt === '') throw new Error('prompt is required for fusion mode')
-  const images = (args.references ?? []).map(reference => {
-    const [rawId, ...nameParts] = String(reference).split(':')
-    const refName = nameParts.join(':').trim()
-    if (refName === '') throw new Error(`reference "${reference}" must look like "<imgId>:<refName>"`)
-    return { img_id: positiveInteger(Number(rawId), 'reference image id'), ref_name: refName }
-  })
-  if (images.length === 0) throw new Error('fusion needs at least one reference')
+  const refs = fusionReferences(args)
+  if (!Object.keys(refs).length) throw new Error('fusion needs at least one reference')
   return {
     prompt,
     endpoint: 'video/fusion/generate',
-    payload: { ...generationPayload(args, { duration: undefined }), aspect_ratio: args.aspectRatio ?? '16:9', image_references: images },
+    payload: { ...generationPayload(args), aspect_ratio: args.aspectRatio ?? '16:9', ...refs },
   }
+}
+
+// Preserve the original image tool argument while keeping media IDs in separate namespaces.
+const referenceFields = [
+  ['references','image_references','img_id',30,'image'],
+  ['videoReferences','video_references','video_media_id',5,'video'],
+  ['audioReferences','audio_references','audio_media_id',5,'audio'],
+]
+const referenceSchema = Object.fromEntries(referenceFields.slice(1).map(([key,,,maxItems,type])=>[key,{
+  type:'array', maxItems, items:{type:'string'},
+  description:'V7 fusion only. Uploaded '+type+' references as "<mediaId>:<refName>". Names must be unique across media.',
+}]))
+function fusionReferences(args) {
+  const v7 = String(args.model).toLowerCase() === 'v7'
+  const names = new Set()
+  const result = {}
+  for (const [key,field,id,limit,type] of referenceFields) {
+    const list = args[key] ?? []
+    if (!Array.isArray(list) || list.length > (v7 ? limit : type==='image' ? 7 : 0)) {
+      throw new Error('Unsupported '+type+' references for this model. Use V7 for mixed media.')
+    }
+    if (!list.length) continue
+    result[field] = list.map(value=>{
+      const match = /^(\d+):(.+)$/u.exec(String(value))
+      const name = match?.[2].trim()
+      if (!name || (v7 && (Array.from(name).length>30 || names.has(name)))) {
+        throw new Error('Use <id>:<name> with a unique reference name (V7 at most 30 characters).')
+      }
+      names.add(name)
+      return { [id]:positiveInteger(Number(match[1]),type+' reference'),ref_name:name }
+    })
+  }
+  return result
+}
+
+function referenceLabels(payload) {
+  return referenceFields.flatMap(([,field,id,,type])=>
+    (payload[field] ?? []).map(ref=>type+' '+ref[id]+':'+ref.ref_name))
 }
 
 function submittedGenerationParams(payload) {
@@ -340,7 +386,7 @@ function submittedGenerationParams(payload) {
   })
 }
 
-function submittedImageRefs(payload) {
+function submittedRefs(payload) {
   if (payload.img_id !== undefined) return [{ type: 'image', id: payload.img_id }]
   if (payload.first_frame_img !== undefined) {
     return [
@@ -348,8 +394,8 @@ function submittedImageRefs(payload) {
       { type: 'image', id: payload.last_frame_img, label: 'Last frame' },
     ]
   }
-  return (payload.image_references ?? [])
-    .map(({ img_id, ref_name }) => ({ type: 'image', id: img_id, label: ref_name }))
+  return referenceFields.flatMap(([,field,id,,type]) =>
+    (payload[field] ?? []).map(ref=>({type,id:ref[id],label:ref.ref_name})))
 }
 
 function officialOriginalUrl(value) {
@@ -393,8 +439,8 @@ async function persistImageReceipt(config, connection, { id, url }, localPath) {
 }
 
 async function submittedOriginalInputs(config, connection, payload) {
-  return Promise.all(submittedImageRefs(payload).map(async reference => {
-    if (!Number.isSafeInteger(reference.id)) return reference
+  return Promise.all(submittedRefs(payload).map(async reference => {
+    if (reference.type !== 'image' || !Number.isSafeInteger(reference.id)) return reference
     try {
       const receipt = JSON.parse(await readFileAsync(uploadReceiptPath(config, connection, reference.id), 'utf8'))
       if (receipt?.id !== reference.id) return reference
@@ -462,6 +508,7 @@ async function apiQuote(config, quote, signal, connection) {
     duration: quote.duration,
     generate_audio_switch: quote.generateAudio,
     template_id: quote.templateId,
+    video_ref: quote.videoReferences,
   })
   const { payload, traceId } = await callCli(config, 'video_quote', body, signal, connection).catch(async error => {
     if (error.field === 'duration' && quote.templateId) {
@@ -480,6 +527,7 @@ const QUOTE_MODES = new Set(['t2v', 'i2v', 'f2v', 'fusion', 'template'])
 /** 规范化报价参数：模板只传 template_id，普通场景与提交保持同一组默认值。 */
 function quoteTaskFromArgs(task) {
   if (!QUOTE_MODES.has(task.mode)) throw new Error(`unsupported quote mode: ${task.mode}`)
+  if (task.mode !== 'fusion' && (task.videoReferences?.length || task.audioReferences?.length)) throw new Error('Use V7 fusion for media references')
   if (task.mode === 'template') {
     if (task.templateId === undefined) throw new Error('templateId is required for a template quote')
     const quote = { mode: 'template', templateId: positiveInteger(task.templateId, 'templateId') }
@@ -489,7 +537,8 @@ function quoteTaskFromArgs(task) {
   }
   return {
     mode: task.mode,
-    model: task.model ?? 'v6',
+    videoReferences: task.mode==='fusion' ? fusionReferences(task).video_references : undefined,
+    model: modelOptions(task).model,
     quality: task.quality ?? '720p',
     duration: task.duration ?? 5,
     generateAudio: task.generateAudio,
@@ -518,6 +567,8 @@ async function runConfirmed(ctx, config, exec, plan, connection) {
     if (failed?.submissionState !== 'rejected' || String(failed.code) !== '500044' ||
         exec.signal?.aborted || error.detail.submitted.length) throw error
     // 仅允许单项明确拒绝后手动重报一次。重新报价不能代替下一次付费确认。
+    const spendingMode=spending(ctx,config,exec,connection)?.status().mode
+    if(spendingMode && spendingMode!=='once')throw error
     const question = {
       id: 'pixverse-requote', header: '并发已满',
       question: '其他任务结束后，是否重新报价？',
@@ -546,6 +597,75 @@ async function runConfirmed(ctx, config, exec, plan, connection) {
 }
 
 /** 批量确认：一次展示逐项与合计费用，只提交用户批准的固定批次。 */
+function sessionId(exec) {
+  const sid = exec?.agent?.session?.id
+  return typeof sid === 'string' && sid.length && sid.length <= 512 ? sid : null
+}
+
+// Report a default only. The DSH agent creates the directory through its
+// normal sandbox, retaining the user's permission and overwrite protections.
+async function workspaceOutput(exec){
+  const cwd=exec?.agent?.session?.header?.cwd
+  const relative='./pixverse-output'
+  if(!cwd||!isAbsolute(cwd))return relative
+  const dir=join(cwd,'pixverse-output')
+  try{
+    const entry=await lstat(dir).catch(error=>{
+      if(error.code!=='ENOENT')throw error
+      return null
+    })
+    if(entry&&!entry.isDirectory())return null
+    await access(entry?dir:cwd,fsConstants.W_OK)
+    return dir
+  }catch{return null}
+}
+
+const cancelledBudgetTurns=new WeakMap()
+function spending(ctx,config,exec,connection) {
+  const sid=sessionId(exec)
+  if (!sid) return null
+  const turn=activeUserTurn(exec)
+  const access=budgetAccess(config.budgets,historyScope(connection),sid,
+    request=>ctx.userQuestions.ask({...request,agent:exec.agent,signal:exec.signal}),
+    async()=>{
+      ensureRecipeLive(exec.signal)
+      ensureRecipeConnection(connection,await platformConnection(config))
+    },connection.region)
+  // A cancelled authorization cannot fall through to a second fee prompt
+  // when the agent makes another tool call in the same turn.
+  const guarded=run=>async(...args)=>{
+    if(turn && cancelledBudgetTurns.get(turn.session)===turn.turnSeq)
+      throw new PreflightError('DECLINED','本轮已取消授权，请等待用户重新发起。')
+    try{return await run(...args)}catch(error){
+      if(turn && ['DECLINED','INVALID_ANSWER','ASK_FAILED'].includes(error.code))
+        cancelledBudgetTurns.set(turn.session,turn.turnSeq)
+      throw error
+    }
+  }
+  return {...access,request:guarded(access.request),authorize:guarded(access.authorize)}
+}
+
+async function executePaid(connection, run, reservation) {
+  const approved = {...connection,report:true,check:reservation?.check}
+  let result
+  try {
+    result = await approval.run(approved,run)
+  } catch (error) {
+    if (!reservation) throw error
+    if (error?.detail?.accepted) reservation.settle(approved.actual,false,approved.receipt)
+    else if(Object.hasOwn(approved,'actual'))reservation.settle(approved.actual,true)
+    // A rejected item keeps its reservation while the preflight loop waits.
+    // If it never resumes, the plan's finally block releases the unused hold.
+    else if(capacityRejected(error))throw error
+    else if (['not_submitted','rejected'].includes(error.submissionState)) reservation.settle(0)
+    else reservation.settle(null,true)
+    throw error
+  }
+  const snapshot=reservation?.settle(approved.actual,false,approved.receipt)
+  chargeReports.getStore()?.push({...snapshot,cost:approved.actual})
+  return result
+}
+
 async function runConfirmedBatch(ctx, config, exec, tasks, connection) {
   if (ctx.userQuestions === undefined) {
     throw new PreflightError('NO_ANSWERER', '当前会话没有用户确认通道，未提交')
@@ -563,7 +683,8 @@ async function runConfirmedBatch(ctx, config, exec, tasks, connection) {
     },
     ask: request => ctx.userQuestions.ask({ ...request, agent: exec.agent, signal: exec.signal }),
     beforeSubmit: () => connection?.guard?.(),
-    submit: task => approval.run(connection, () => task.run()),
+    budget: spending(ctx,config,exec,connection),
+    submit: (task,reservation) => executePaid(connection, () => task.run(), reservation),
     signal: exec.signal,
   })
 }
@@ -580,7 +701,9 @@ async function runScenarioConfirmed(ctx, config, exec, scene, connection, mode, 
     return await runConfirmed(ctx, config, exec, plan, connection)
   } catch (error) {
     if (connection?.guard || !(error instanceof PreflightError) || !['QUOTE_FAILED', 'QUOTE_INVALID'].includes(error.code)) throw error
-    // A missing estimate requires its own approval, even after a successful first quote.
+    // Budget mode fails closed unless the user explicitly opted in to a single unquoted write.
+    const access = spending(ctx,config,exec,connection)
+    if (access && access.status().mode !== 'once') throw error
     return confirmUnquotedPlan({
       scene,
       target: () => confirmationTarget(config, connection),
@@ -644,7 +767,7 @@ function resolveCard(base, lines, scope, custom) {
   if (params.model) {
     // V7 is offered only for text, image and multi-reference (fusion) cards.
     const model=take(/^V[67]$/)
-    cardCheck(model==='V6'||V7_MODES.includes(base.mode),'V7 只支持文生、图生和多参考图')
+    cardCheck(model==='V6'||V7_MODES.includes(base.mode),'V7 只支持文生、图生和多参考视频')
     params.model=model.toLowerCase()
   }
   if (params.quality) params.quality=take(/^(360|540|720|1080)p$/)
@@ -670,12 +793,12 @@ function resolveCard(base, lines, scope, custom) {
     cardCheck(Object.hasOwn(QUOTE_MODE,base.mode))
     params.negativePrompt=decodeURIComponent(tokens.shift().slice(3))
     cardCheck(params.negativePrompt.length<=500)
-    cardCheck(params.model!=='v7','V7 暂不支持负向提示词')
+    if(params.model==='v7')delete params.negativePrompt
   }
   const extra=tokens[0]?.startsWith('选项=')?JSON.parse(decodeURIComponent(tokens.shift().slice(3))):{}
   const allowed=base.caseId==='PV-00'?['pictures']:({
     musicMv:['style','lyrics','lip','outfit','music'], lipsync:['voice','speed','sub','audioFile'],
-    avatar:['voice','speed','sub','audioFile','scene'], fusion:['names'],extend:['negative']
+    avatar:['voice','speed','sub','audioFile','scene'], fusion:['names','types'],extend:['negative']
   })[base.mode]??[]
   if(count>1)allowed.push('variants')
   cardCheck(extra && extra.constructor===Object && Object.keys(extra).every(k=>allowed.includes(k)))
@@ -689,7 +812,8 @@ function resolveCard(base, lines, scope, custom) {
     else if(['sub','audioFile','lip','outfit'].includes(k))cardCheck(typeof v==='boolean')
     else if(k==='speed')cardCheck([0.8,1,1.2].includes(v))
     else if(k==='pictures')cardCheck(Number.isInteger(v)&&v>=0&&v<=7)
-    else if(k==='names')cardCheck(Array.isArray(v)&&v.length>=1&&v.length<=7&&new Set(v).size===v.length&&v.every(n=>typeof n==='string'&&/^[A-Za-z][A-Za-z0-9_]{0,23}$/.test(n)))
+    else if(k==='types')cardCheck(Array.isArray(v)&&v.every(t=>['image','audio','video'].includes(t)))
+    else if(k==='names')cardCheck(Array.isArray(v)&&v.length>=1&&v.length<=(params.model==='v7'?40:7)&&new Set(v).size===v.length&&v.every(n=>typeof n==='string'&&/^[A-Za-z][A-Za-z0-9_]{0,23}$/.test(n)))
     else cardCheck(typeof v==='string'&&v.length<=2000)
   }
   cardCheck(!tokens.length)
@@ -715,7 +839,14 @@ function resolveCard(base, lines, scope, custom) {
   const refs=source==='无'?[]:source.split(' / ')
   let slots=base.materials.filter(m=>m.role!=='historical_mask')
   if(extra.audioFile)slots.push({role:'voice_audio',mediaType:'audio',idField:'audio_media_id'})
-  if(extra.names)slots=extra.names.map(role=>({role,label:role,mediaType:'image'}))
+  if (extra.types) {
+    cardCheck(extra.names && extra.types.length===extra.names.length && params.model==='v7')
+    for (const [,,,limit,type] of referenceFields) cardCheck(extra.types.filter(t=>t===type).length<=limit)
+  }
+  if (extra.names) {
+    cardCheck(extra.types || extra.names.length <= (params.model==='v7'?30:7))
+    slots=extra.names.map((role,i)=>({role,label:role,mediaType:extra.types?.[i]??'image'}))
+  }
   if(extra.pictures)slots=Array.from({length:extra.pictures},(_,i)=>({role:'picture'+(i+1),mediaType:'image'}))
   cardCheck(refs.length===slots.length)
   clearExpired()
@@ -856,7 +987,7 @@ async function uploadRecipeMaterials(config, materials, connection, signal) {
     } catch {
       ensureRecipeLive(signal)
       throw new PreflightError('RECIPE_ASSET_UPLOAD_FAILED',
-        `官方示例素材导入失败（${RECREATE_ROLE_LABELS[asset.role]}），未提交。可在新一轮重新发送该示例。`)
+        `素材导入失败（${RECREATE_ROLE_LABELS[asset.role] ?? asset.role}），未提交。可在新一轮重新发送该示例。`)
     }
   }
   return ids
@@ -1075,7 +1206,7 @@ async function executeRecreateRecipe(ctx, config, args, exec, record) {
       const parts=setting.replace(RECREATE_SETTINGS_LINE_SHORT,'').split(' · ')
       if (['V6','V7'].includes(parts[0]) && parts.length>=3) {
         cardCheck(QUALITIES.includes(parts[1]) && /^(?:[1-9]|[1-5]\d|60) (秒|s)$/.test(parts[2]))
-        cardCheck(parts[0]==='V6'&&parseInt(parts[2])<=15||parts[0]==='V7'&&V7_MODES.includes(recipe.mode)&&['720p','1080p'].includes(parts[1])&&parseInt(parts[2])>=3,'V7 只支持文生、图生和多参考图（720p/1080p、3–60 秒）；V6 最长 15 秒')
+        cardCheck(parts[0]==='V6'&&parseInt(parts[2])<=15||parts[0]==='V7'&&V7_MODES.includes(recipe.mode)&&['720p','1080p'].includes(parts[1])&&parseInt(parts[2])>=3,'V7 只支持文生、图生和多参考视频（720p/1080p、3–60 秒）；V6 最长 15 秒')
         const params={...recipe.params,model:parts[0].toLowerCase(),quality:parts[1],duration:parseInt(parts[2])}
         const tail=parts.slice(3)
         if(params.aspectRatio) { params.aspectRatio=tail.shift(); cardCheck(ASPECT_RATIOS.includes(params.aspectRatio)) }
@@ -1090,7 +1221,7 @@ async function executeRecreateRecipe(ctx, config, args, exec, record) {
   if (recipe.mode === 'avatar' && !recipe.extra?.audioFile) validateAvatarSpeech(prompt)
   const speakerId = recipe.speakerScene ? await resolveRecipeSpeaker(config, recipe, connection, exec.signal) : undefined
   const ids = await uploadRecipeMaterials(config, materials, connection, exec.signal)
-  const readable={text:'文生视频',image:'图生视频',first_last:'首尾帧',fusion:'多参考图',extend:'视频延长',expand:'视频扩幅',upscale:'视频超分',mimic:'动作模仿',sound:'音效生成',lipsync:'视频口播',avatar:'图片数字人',musicMv:'音乐 MV',swap:'主体替换'}
+  const readable={text:'文生视频',image:'图生视频',first_last:'首尾帧',fusion:'多参考视频',extend:'视频延长',expand:'视频扩幅',upscale:'视频超分',mimic:'动作模仿',sound:'音效生成',lipsync:'视频口播',avatar:'图片数字人',musicMv:'音乐 MV',swap:'主体替换'}
   const scene = (custom ? 'PixVerse · ' + readable[recipe.mode] : '复刻示例 ' + recipe.caseId)
     + (recipe.extra?.negative?' · 负向提示词 '+recipe.extra.negative.replace(/[\r\n]/g,' '):'')
     + (recipe.speaker?' · 音色 '+recipe.speaker:'')
@@ -1116,8 +1247,8 @@ async function executeRecreateRecipe(ctx, config, args, exec, record) {
   const run = () => apiSubmit(config, endpoint, payload, exec.signal, connection)
   const swapScene = maskSelection ? scene + ' · 人物替换（已完成选遮罩'
     + (maskSelection.credits === undefined ? '）' : `，平台回执 ${maskSelection.credits} 积分）`) : scene
-  const plan = { scene, quote:{ ...recipe.params,mode:QUOTE_MODE[recipe.mode],
-    materials:recipe.materials.map((asset,i)=>(RECREATE_ROLE_LABELS[asset.role] ?? asset.label)+(isCard?' #'+ids[i]:'')) }, params:request,run }
+  const plan = { scene, quote:{ ...recipe.params,mode:QUOTE_MODE[recipe.mode],videoReferences:payload.video_references,
+    materials:recipe.mode==='fusion'?referenceLabels(payload):recipe.materials.map((asset,i)=>(RECREATE_ROLE_LABELS[asset.role] ?? asset.label)+(isCard?' #'+ids[i]:'')) }, params:request,run }
   const plans=Array.from({length:recipe.count??1},(_,i)=>{
     const variant=recipe.extra?.variants?.[i]
     const id='task-'+(i+1)
@@ -1126,7 +1257,9 @@ async function executeRecreateRecipe(ctx, config, args, exec, record) {
     return {id,scene,params,quote:{...plan.quote,...variant},run:()=>apiSubmit(config,params.endpoint,params.payload,exec.signal,connection)}
   })
   const owner = historyOwner(connection)
-  const imageInputs = body => submittedImageRefs(body).map((reference,index)=>({
+  const imageInputs = body => recipe.mode==='fusion'
+    ? recipe.materials.map((m,i)=>compact({type:m.mediaType??'image',id:ids[i],label:m.role,url:m.url}))
+    : submittedRefs(body).map((reference,index)=>({
     ...reference, label:reference.label ?? recipe.materials[index].label, url:recipe.materials[index].url,
   }))
   let batch = null
@@ -1185,7 +1318,12 @@ function buildGenerationRecipeRequest(recipe, ids, prompt) {
   let media = {}
   if (recipe.mode === 'image') media = { imageId: ids[0] }
   if (recipe.mode === 'first_last') media = { firstFrameImageId: ids[0], lastFrameImageId: ids[1] }
-  if (recipe.mode === 'fusion') media = { references: recipe.materials.map(({ role }, index) => `${ids[index]}:${role}`) }
+  if (recipe.mode === 'fusion') {
+    recipe.materials.forEach(({role,mediaType='image'},i)=>{
+      const [key]=referenceFields.find(row=>row[4]===mediaType)
+      ;(media[key] ??= []).push(ids[i]+':'+role)
+    })
+  }
   // Keep renderer-safe labels in the user's text and local history.
   // Only the SC-04 Platform payload needs native reference syntax.
   const wirePrompt = recipe.mode === 'fusion'
@@ -1213,6 +1351,7 @@ function taskPosterUrl(value) {
 async function apiTask(config, videoId, signal, connection) {
   const { payload, traceId } = await callCli(config, 'video_get', { video_id: videoId }, signal, connection)
   const body = resp(payload)
+  config.budgets.observe(historyScope(connection),'video:'+videoId,body.credits)
   const status = STATUS[body.status] ?? 'unknown'
   const url = status === 'completed'
     ? String(body.url ?? (typeof body.output === 'object' && body.output !== null ? body.output.video ?? '' : ''))
@@ -1285,6 +1424,7 @@ function normalizeTemplate(item) {
 async function apiTemplateResult(config, taskId, signal, connection) {
   const { payload, traceId } = await callCli(config, 'template_get', { task_id: taskId }, signal, connection)
   const body = resp(payload)
+  config.budgets.observe(historyScope(connection),'task:'+taskId,body.credits)
   const status = mapStatus(body.status)
   const contents = Array.isArray(body.contents) ? body.contents : []
   const urls = status === 'completed'
@@ -1335,11 +1475,10 @@ async function apiTemplateGenerate(config, args, signal, confirm) {
   }
   const payload = compact({
     template_id: args.templateId,
-    model: args.model ?? 'v6',
+    ...modelOptions(args),
     duration: args.duration ?? 5,
     quality: args.quality ?? '720p',
     prompt: args.prompt,
-    negative_prompt: args.negativePrompt,
     seed: args.seed,
     aspect_ratio: args.aspectRatio,
   })
@@ -1510,6 +1649,7 @@ function avatarPayload(args) {
 
 
 const FIELD_LABEL = {
+  billingNotice:'费用说明',totalCredits:'预计总积分',
   videoId: '任务 ID', taskId: '任务 ID', credits: '积分', status: '状态', url: '成片链接',
   mode: '模式', operation: '操作', kind: '类型', region: '区域', accountId: '账号',
   urls: '成片', speakerId: '音色 ID', keyframeId: '关键帧', masks: '遮罩', total: '总数',
@@ -1944,6 +2084,7 @@ async function accountSummary(config, allowSwitch = true) {
         const key = await resolveKey(config)
         const probe = await probeKey(key, other)
         if (probe.ok) {
+          config.budgets?.invalidate()
           await writeRegion(config, other)
           accountCache = { at: 0, value: null, error: null }
           return accountSummary(config, false)
@@ -2027,7 +2168,7 @@ function startBridge(ctx, config, history, ready, voiceState) {
     status, headers: { 'cache-control': 'no-store' },
   })
   const routes = {
-    'card-template': ['GET'], 'card-voices': ['GET'], 'card-asset': ['POST'], state: ['GET'],
+    preferences:['GET','POST'], budget: ['GET','POST'], 'card-template': ['GET'], 'card-voices': ['GET'], 'card-asset': ['POST'], state: ['GET'],
     runtime: ['GET', 'POST'],
     key: ['GET', 'POST', 'DELETE'], region: ['POST'], log: ['GET', 'POST'],
     client: ['GET'], showcase: ['GET'], refresh: ['POST'],
@@ -2045,6 +2186,34 @@ function startBridge(ctx, config, history, ready, voiceState) {
     try {
       await ready
       const url = new URL(req.url)
+      if(url.pathname==='/api/pixverse/preferences'){
+        const sid=url.searchParams.get('session')
+        if(req.method==='GET'){
+          if(sid){
+            const project=await config.projects.watch(sid,req.signal)
+            return reply(200,project?{project}:{project:null,defaults:config.projects.defaults()})
+          }
+          return reply(200,{defaults:config.projects.defaults()})
+        }
+        if(req.headers.get('X-PixVerse-Action')!=='preferences')return reply(403,{})
+        const body=await req.json()
+        if(body.action==='settings'&&!sid)return reply(200,{defaults:config.projects.save(body.choices)})
+        const scope=cardScope(await platformConnection(config))
+        return reply(200,await config.projects.respond(sid,scope,body,req.signal))
+      }
+      if (url.pathname === '/api/pixverse/budget') {
+        const sid = url.searchParams.get('session') || null
+        if (sid && sid.length>512) return reply(400,{})
+        const connection = await platformConnection(config)
+        const scope = historyScope(connection)
+        if (req.method==='GET') return reply(200,config.budgets.read(scope,sid))
+        const body = await req.json()
+        if (body.scope!==cardScope(connection) || req.headers.get('X-PixVerse-Action')!=='budget') return reply(409,{error:'连接已变化，请刷新。'})
+        if (body.mode!=='once' && (config.budgets.busy(sid,body.mode==='day'||config.budgets.read(scope,sid).mode==='day') || body.confirmed!==true || (body.risky && body.riskAccepted!==true))) {
+          return reply(409,{error:'请先完成或取消当前授权。'})
+        }
+        return reply(200,config.budgets.configure(scope,sid,body,body.revision))
+      }
       if (url.pathname === '/api/pixverse/runtime') {
         if (req.method === 'POST' && runtimeStatus().phase === 'failed') {
           await runtimePath().catch(() => null)
@@ -2104,7 +2273,7 @@ function startBridge(ctx, config, history, ready, voiceState) {
           tasks.push(eligible ? row : { ...row, homeEligible: false })
         }
         return reply(200, {
-          region,
+          region, generationPreferences:config.projects.defaults(),
           configuredRegion: REGIONS.has(config.region) ? config.region : 'global',
           storedRegion: await storedRegion(config),
           tasks,
@@ -2131,6 +2300,7 @@ function startBridge(ctx, config, history, ready, voiceState) {
         if (value.length < 8 || value.length > 400 || /[^\x21-\x7e]/.test(value)) {
           return reply(400, { error: 'API key must be 8-400 printable characters without spaces' })
         }
+        config.budgets.invalidate()
         await mkdir(dirname(keyFilePath(config)), { recursive: true })
         await writeFile(keyFilePath(config), value, { mode: 0o600 })
         const probes = [await probeKey(value, 'global')]
@@ -2157,11 +2327,13 @@ function startBridge(ctx, config, history, ready, voiceState) {
         if (!REGIONS.has(parsed.region)) {
           return reply(400, { error: 'region must be global or cn' })
         }
+        config.budgets.invalidate()
         await writeRegion(config, parsed.region)
         accountCache = { at: 0, value: null, error: null }
         return reply(200, { ok: true, region: parsed.region, account: (await accountSummary(config)).account })
       }
       if (url.pathname === '/api/pixverse/key' && req.method === 'DELETE') {
+        config.budgets.invalidate()
         try {
           await unlink(keyFilePath(config))
         } catch {
@@ -2224,10 +2396,85 @@ function startBridge(ctx, config, history, ready, voiceState) {
   }
 }
 
+const projectIdField={type:'string',description:'ID from pixverse_project for the current production. Reuse across shots and follow-up turns.'}
+
+// Never interrupt a quote or generation to set up preferences. Conversational
+// questions about the brief are expected before the first setup.
+function pastIntake(turn) {
+  if(!turn)return false
+  for(let i=turn.turnSeq+1;i<turn.session.seq;i++){
+    const event=turn.session.eventAt(i)
+    if(event?.type!=='tool/call')continue
+    if(['pixverse_quote','pixverse_generate_video','pixverse_generate_batch',
+      'pixverse_recreate_example'].includes(event.data?.name))return true
+  }
+  return false
+}
+
+// A request to discuss requirements cannot authorize a production run.
+// A bare "continue" retains that restriction until the user changes the task.
+function briefOnly(turn,quote=false){
+  if(!turn)return false
+  const text=data=>Array.isArray(data?.content)?data.content.filter(b=>b.type==='text').map(b=>b.text).join(' ').trim():''
+  const continuation=/^(?:继续(?:吧|一下)?|continue|go on)[。.!！\s]*$/i
+  const limited=/(?:只(?:做|收集|确认|讨论|整理)?(?:创作)?需求(?:确认)?|仅(?:做|收集|确认|讨论|整理)?(?:创作)?需求|(?:先|暂时)?(?:不要|不做|不|禁止)(?:报价[、，, ]*(?:不要|不)?)?生成(?:视频|或扣费|和扣费|[、，,。 ]|$)|\b(?:brief only|do not generate|no generation)\b)/i
+  let msg=text(turn.humanMessage)
+  if(msg.includes('PV1:'))return false
+  if(continuation.test(msg)){
+    for(let i=turn.turnSeq-1;i>=0;i--){
+      const event=turn.session.eventAt(i)
+      if(event?.type!=='user/message'||event.data?.source?.kind!=='user')continue
+      msg=text(event.data)
+      if(!continuation.test(msg))break
+    }
+  }
+  if(quote)return /(?:不(?:要)?|禁止|暂不)报价|(?:只|仅)(?:做|确认|收集)?(?:创作)?需求|no quot(?:e|ing)/i.test(msg)
+  return limited.test(msg)
+}
+
+async function chooseProject(ctx,config,exec,connection,tasks,args,explicit=false) {
+  const sid=sessionId(exec)
+  if(!sid){
+    if(explicit||args.projectId)throw new PreflightError('NO_SESSION','需要当前会话才能使用项目偏好。')
+    return {tasks}
+  }
+  const turn=activeUserTurn(exec)
+  const turnId=turn?.turnSeq??exec.agent.session.seq??randomUUID()
+  const verify=async()=>{
+    ensureRecipeLive(exec.signal)
+    ensureRecipeConnection(connection,await platformConnection(config))
+    if(turn&&activeUserTurn(exec)?.turnSeq!==turnId)throw new PreflightError('TARGET_CHANGED','当前任务已变化，未提交。')
+  }
+  async function native(view){
+    if(!ctx.userQuestions?.ask)throw new PreflightError('NO_ANSWERER','无法确认项目偏好，未提交。')
+    const actual=resolvePlan(view,view.defaults)
+    const approve='保存自动偏好',id='pixverse-project'
+    const summary=[actual.model.toUpperCase(),actual.quality,actual.generateAudio?'镜头有声':'镜头无声'].join(' · ')
+    const answer=await ctx.userQuestions.ask({agent:exec.agent,signal:exec.signal,questions:[{
+      id,header:'生成偏好',question:'首次设置生成偏好，保存后新项目不再询问。',
+      detail:'自动模式本次推荐 '+summary+'。也可输入 V7 720p 无声，保存为通用偏好。可在 PixVerse 设置中修改。',
+      options:[{label:approve},{label:'取消'}],
+    }]})
+    const item=answer?.answers?.[0]
+    if(answer?.answers?.length===1&&item?.id===id&&Array.isArray(item.selected)){
+      if(item.selected.length===1&&item.selected[0]===approve&&item.custom===undefined)return view.defaults
+      const parsed=!item.selected.length&&/^v([67])\s+(720p|1080p)\s+(有声|无声)$/i.exec(item.custom?.trim()??'')
+      if(parsed)return {model:'v'+parsed[1],quality:parsed[2].toLowerCase(),audio:parsed[3]==='有声'?'on':'off'}
+    }
+    throw new PreflightError('DECLINED','已取消生成偏好设置，未提交。')
+  }
+  const selected=await config.projects.select({sid,scope:cardScope(connection),turn:turnId,explicit,
+    projectId:args.projectId,args,tasks,late:explicit&&pastIntake(turn),signal:exec.signal,verify,native,enablePanel:config.enablePanel})
+  await verify()
+  return explicit||selected.tasks?selected:{...selected,tasks:applyPlan(tasks,selected.actual)}
+}
+
 export function apply(ctx, rawConfig = {}) {
   const config = normalizeConfig(rawConfig)
   const history = createHistory(config)
   const ready = history.load()
+  config.projects=createProjects(join(dirname(expandHome(config.historyFile)),'pixverse-preferences.sqlite'))
+  config.budgets=createBudgetBook(join(dirname(expandHome(config.historyFile)), 'pixverse-budget.sqlite'))
   const voiceState = { revision: 0 }
   if (config.enablePanel) {
     ctx.inject(['connection'], scope => startBridge(scope, config, history, ready, voiceState))
@@ -2240,16 +2487,27 @@ export function apply(ctx, rawConfig = {}) {
     order: 3050,
     text: [
       'When the user sends a PixVerse PV1: card, call pixverse_recreate_example exactly once with only the SC-xx or PV-xx caseId from its first line. Never reconstruct its parameters or issue separate uploads or submissions. Report every returned videoIds entry.',
+      'For a new production, clarify missing creative details conversationally in the user’s language. Ask in chat about subject, message, format, final length, style, music, narration and captions only as needed. Do not turn the creative brief into a plugin form, repeat answered questions or ask for model settings in chat. If the user delegates creative choices, make them.',
+      'For requirements-only conversations, stay in chat. Do not call pixverse_project, quote or generation tools. A short continue after a brief-only request keeps those limits. Never say the creative brief failed or needs approval because a preference was skipped.',
+      'When the user actually wants to produce a new video and the brief is clear, call pixverse_project before storyboarding to resolve saved generation preferences. Only first-time users see a setup card. Do not ask for preference confirmation again or pause for a recap. Use projectId across shots and follow-ups. Final runtime is not clip duration. Music, narration and captions are separate from clip audio. Respect planning-only requests. A planningOnly result means continue with the brief or storyboard in chat without generating, asking again or charging. Stop paid actions on cancellation. Skip setup for quotes, standalone shots, edits, existing projects and manual creation cards.',
+      'Before making ANY statement about fees, confirmation, or whether credits will be spent, check pixverse_budget(action=status). Only quoting is free. Never promise a second confirmation or say generation will not charge when an allowance is active. In that case explain BEFORE submission that generation will use the authorized daily or session budget automatically. No extra approval question is needed.',
+      'Use billingNotice in the user’s language. A quote is an estimate. An automatic budget check is NOT a new user confirmation. After submission report the authorization source, credits from the provider receipts and remaining budget. Never call estimated totalCredits the actual charge, and never say the user confirmed an amount they did not confirm. Preserve requested durations.',
+      'After planning, check budget and quotes. If already authorized and covered, proceed without another question. Only request more if the planned charge exceeds the available allowance. Without prior authorization use the normal fee card.',
+      'V7 does not support negativePrompt. Omit it for V7 and describe desired visuals in the positive prompt.',
+      'Use pixverse_budget(action=request,mode=session or day,limit=total credits) before generation only for an explicit budget request. Never infer authorization from a prompt. The user must approve in DSH. If a budget pauses or runs out, stop paid actions and report the required amount. Do not repeat a request or work around the budget. Free queries remain available.',
+      'For an editing or export request, check pixverse_budget(action=status) for outputDirectory before spending. Save downloads, working files and exports together under that directory inside the current DSH session workspace. Use a unique subfolder and ordinary workspace permissions. Never infer an output folder from an input path, a parent folder, HOME, or a different chat. If the default is unavailable, ask for a writable workspace. Preflight the destination before generating. Respect an explicit destination and DSH permission prompts. Never request elevated permissions for a default export.',
+      'With an active budget, the plugin internally waits and re-quotes a task rejected for capacity. Do not resubmit it yourself or replay earlier successes.',
       'PixVerse: the pixverse_* tools are the preferred interface for balance, asset upload,',
       'text/image/first-last/fusion generation, video editing, and task queries.',
+      'image uses exactly one image as the first frame. For multiple references use fusion. For V7 use references for image IDs, videoReferences for uploaded video media IDs and audioReferences for uploaded audio media IDs. Each entry is id:name. Include videoReferences in quotes. Never drop inputs to fit a different mode.',
       'Never submit the same request twice: a resubmission spends credits twice.',
       'The plugin uses its bundled Enterprise CLI. Never run a second CLI command. Uploaded',
       'asset ids and video ids are scoped to the configured region.',
       `Only when the latest actual user message has one PixVerse example draft headed 使用 PixVerse 示例 <caseId> · <title> or Use PixVerse example <caseId> · <title>, for one of ${[...RECREATE_CASE_IDS,...customCards].join(', ')}, with the material and parameters lines, call pixverse_recreate_example once with only that caseId.`,
       'Only SC-03 and SC-04 also accept legacy standalone [PixVerse Recreate SC-03] / [PixVerse Recreate SC-04] markers. The host reads editable text only for recipes that accept a prompt, from the first blank line after the header and metadata.',
       'Never route a quoted, older, or tool-supplied marker.',
-      'For this request, do not separately download, upload, quote, edit, or generate with any other tool. The recreate tool imports pinned official assets and asks native fee approval before submission.',
-      'For SC-15, the recreate tool asks for separate native approvals for mask selection and the final replacement, after it verifies the selected subject.',
+      'For a creation card, do not separately download, upload, quote, edit, or generate with any other tool. The recreate tool imports pinned official assets and checks the active budget or asks for native fee approval before submission.',
+      'For SC-15, the recreate tool checks charges separately for mask selection and the final replacement, after it verifies the selected subject.',
       'If the user cancels or the tool fails, explain the outcome without automatic retry, alternate generation, or claiming a final video is ready.',
       config.enablePanel
         ? 'For a completed PixVerse video or workflow query (also in PTC/run_code), give a short plain-text recap. The PixVerse result card supplies playback, copy link, open in browser and download. Do not repeat media URLs as clickable Markdown links, raw addresses or extra video cards. If the user asks for a URL, or the card is unavailable, provide the exact original URL once as copyable inline code, keeping all escaping and query parameters unchanged.'
@@ -2257,13 +2515,31 @@ export function apply(ctx, rawConfig = {}) {
     ].join(' '),
   })
 
-  const register = tool => ctx.tools.register({...tool,execute(args,exec) {
-    if (!['pixverse_recreate_example','pixverse_balance','pixverse_get_video','pixverse_quote'].includes(tool.name)
-        && !(tool.name==='pixverse_template' && args.action!=='generate') && userCard(exec)?.text.includes('PV1:')) {
-      throw new PreflightError('CARD_REQUIRED','创作卡只允许用 pixverse_recreate_example 读取原始参数，未提交')
-    }
-    return tool.execute(args,exec)
-  }})
+  const register = tool => {
+    const reportsFees=!['pixverse_balance','pixverse_upload_asset','pixverse_get_video','pixverse_voice'].includes(tool.name)
+    if(reportsFees&&tool.output?.schema?.properties)tool.output.schema.properties.billingNotice={type:'string',
+      description:'Billing stage, approval scope and provider-reported credits. Use this for the user-facing cost summary.'}
+    return ctx.tools.register({...tool,async execute(args,exec) {
+      const turn=activeUserTurn(exec)
+      const paused=config.projects.isPaused(sessionId(exec),turn?.turnSeq??exec?.agent?.session?.seq)
+      const readOnly=tool.name==='pixverse_get_video'||tool.name==='pixverse_balance'||
+        (tool.name==='pixverse_budget'&&args.action==='status')||
+        (tool.name==='pixverse_voice'&&args.action==='list')||
+        (tool.name==='pixverse_template'&&['list','get'].includes(args.action))
+      if(!readOnly&&(paused||briefOnly(turn,tool.name==='pixverse_quote'))){
+        const message='保留已沟通的创作需求，继续在对话中确认或规划即可。本轮不提交生成，无需重新确认需求。'
+        if(tool.name==='pixverse_project')return {planningOnly:true,message}
+        throw new PreflightError('PLANNING_ONLY',message)
+      }
+      if (!['pixverse_budget','pixverse_recreate_example','pixverse_balance','pixverse_get_video','pixverse_quote'].includes(tool.name)
+          && !(tool.name==='pixverse_template' && args.action!=='generate') && userCard(exec)?.text.includes('PV1:')) {
+        throw new PreflightError('CARD_REQUIRED','创作卡只允许用 pixverse_recreate_example 读取原始参数，未提交')
+      }
+      const charges=[]
+      const value=await chargeReports.run(charges,()=>tool.execute(args,exec))
+      return charges.length?{billingNotice:receiptNotice(charges),...value}:value
+    }})
+  }
   const record = async task => {
     const saved = await ready.then(() => history.record(task)).catch(() => false)
     if (saved) return
@@ -2296,6 +2572,29 @@ export function apply(ctx, rawConfig = {}) {
     })
     return { ...value, region: connection.region }
   }
+
+  register({
+    name:'pixverse_budget',
+    description:'Read outputDirectory for workspace-local editing and export. Check PixVerse spending or request an explicitly specified total budget. Native user approval is mandatory. Daily renewal and unquoted spending are off by default. Use status for reads.',
+    parameters:objectSchema({
+      action:{type:'string',enum:['status','request']},
+      mode:{type:'string',enum:['session','day']},
+      limit:{type:'integer',minimum:1,description:'Total credit ceiling including prior usage in this budget.'},
+    },['action']),
+    output:{schema:{type:'object',additionalProperties:true},render:(_args,value)=>text(value)},
+    presentCall:()=>({card:'generic',title:'PixVerse · 积分预算',kind:'execute'}),
+    presentResult:(_args,result)=>({card:'generic',title:'PixVerse · 积分预算',content:summaryContent(result.content)}),
+    async execute(args,exec){
+      const connection=await platformConnection(config)
+      const access=spending(ctx,config,exec,connection)
+      if(!access) throw new PreflightError('NO_SESSION','需要已建立的会话才能设置预算。')
+      const describe=async status=>({billingNotice:spendingNotice(status),...status,outputDirectory:await workspaceOutput(exec)})
+      if(args.action==='status')return describe(access.status())
+      if(args.action!=='request') throw new Error('Invalid budget action')
+      if(!ctx.userQuestions?.ask)throw new PreflightError('NO_ANSWERER','无法发起预算授权。')
+      return describe(await access.request({mode:args.mode,limit:args.limit}))
+    },
+  })
 
   register({
     name: 'pixverse_balance',
@@ -2354,14 +2653,36 @@ export function apply(ctx, rawConfig = {}) {
   })
 
   register({
+    name:'pixverse_project',
+    description:'Only for a new production, never for a requirements-only conversation. Resolve global preferences after the conversation and before storyboarding. Saved preferences apply silently. Only unset defaults trigger setup. This does not generate media or authorize fees.',
+    parameters:objectSchema({
+      aspectRatio:{type:'string',enum:projectRatios,description:'Aspect ratio agreed in chat, if specified.'},
+      model:{type:'string',enum:['v6','v7']},
+      quality:{type:'string',enum:['720p','1080p']},
+      generateAudio:{type:'boolean',description:'Recommend generated clip audio separately from music added in editing.'},
+    }),
+    output:{schema:{type:'object',additionalProperties:true},render:(_args,value)=>text(value)},
+    presentCall:()=>({card:'generic',title:'PixVerse · 生成偏好',kind:'read'}),
+    presentResult:(_args,result)=>({card:'generic',title:'PixVerse · 生成偏好',content:summaryContent(result.content)}),
+    async execute(args,exec){
+      const connection=await platformConnection(config)
+      const project=await chooseProject(ctx,config,exec,connection,[],args,true)
+      if(project.planningOnly)return project
+      return {projectId:project.projectId,...project.actual}
+    },
+  })
+
+  register({
     name: 'pixverse_generate_video',
     description: 'Submit one PixVerse video generation task and return its video_id immediately. This spends credits and does not poll; query with pixverse_get_video. modes: text (prompt only), image (one uploaded imageId), first_last (firstFrameImageId and lastFrameImageId), fusion (prompt with references like "123:person" and @person mentions). Defaults: model v6, quality 720p, duration 5s, audio off; state a different model or generateAudio in the conversation when needed.',
     parameters: objectSchema({
+      projectId:projectIdField,
       mode: { type: 'string', enum: ['text', 'image', 'first_last', 'fusion'], description: 'Generation mode.' },
       prompt: { type: 'string', description: 'Positive prompt. Required except for image mode, where it is optional.' },
       imageId: { type: 'integer', description: 'Uploaded img_id for image mode.' },
       firstFrameImageId: { type: 'integer', description: 'Uploaded first-frame img_id for first_last mode.' },
       lastFrameImageId: { type: 'integer', description: 'Uploaded last-frame img_id for first_last mode.' },
+      ...referenceSchema,
       references: {
         type: 'array',
         items: { type: 'string' },
@@ -2371,7 +2692,7 @@ export function apply(ctx, rawConfig = {}) {
       quality: { type: 'string', enum: QUALITIES, description: 'Output resolution.' },
       model: { type: 'string', description: 'PixVerse model id; defaults to v6.' },
       aspectRatio: { type: 'string', enum: ASPECT_RATIOS, description: 'Output aspect ratio.' },
-      negativePrompt: { type: 'string', description: 'Negative prompt.' },
+      negativePrompt: { type: 'string', description: 'V6 only. Omit for V7.' },
       seed: { type: 'integer', description: 'Optional seed.' },
       generateAudio: { type: 'boolean', description: 'Generate audio for the output; maps to generate_audio_switch. Omit to keep the platform default (off); true and false are sent explicitly.' },
     }, ['mode']),
@@ -2397,12 +2718,15 @@ export function apply(ctx, rawConfig = {}) {
       content: summaryContent(result.content),
     }),
     async execute(args, exec) {
+      const connection=await platformConnection(config)
+      const plan=await chooseProject(ctx,config,exec,connection,[args],args)
+      args=plan.tasks[0]
       const { endpoint, payload, prompt } = buildGenerationRequest(args)
       const value = await runConfirmed(ctx, config, exec, {
         scene: `生成 ${args.mode}`,
         quote: {
-          mode: QUOTE_MODE[args.mode],
-          model: args.model ?? 'v6',
+          mode: QUOTE_MODE[args.mode], videoReferences: payload.video_references,
+          model: payload.model,
           quality: args.quality ?? '720p',
           duration: args.duration ?? 5,
           generateAudio: args.generateAudio,
@@ -2411,19 +2735,19 @@ export function apply(ctx, rawConfig = {}) {
             : args.mode === 'first_last'
               ? [`img ${args.firstFrameImageId}`, `img ${args.lastFrameImageId}`]
               : args.mode === 'fusion'
-                ? (args.references ?? [])
+                ? referenceLabels(payload)
                 : [],
         },
         params: { endpoint, payload },
         run: () => submitRecordedGeneration({ endpoint, payload, mode: args.mode, prompt }, exec.signal),
-      })
+      },connection)
       return { mode: args.mode, ...value }
     },
   })
 
   register({
     name: 'pixverse_recreate_example',
-    description: 'Execute one PixVerse PV1 creation card or official example from the latest user draft with its material and parameters lines. Imports the pinned originals and uses any editable text from that draft. Requires native confirmation before submission, shows a live estimate for the four V6 generation modes, and uses separate approvals for SC-15 mask selection and subject replacement.',
+    description: 'Execute one PixVerse PV1 creation card or official example from the latest user draft with its material and parameters lines. Imports the pinned originals and uses any editable text from that draft. Covered tasks submit automatically and incur charges within the active budget. Otherwise ask for native approval. SC-15 selection and replacement are billed separately.',
     parameters: objectSchema({
       caseId: { type: 'string', enum: [...RECREATE_CASE_IDS,...customCards], description: 'Case ID from the actual user marker. The host reads the original message directly.' },
     }, ['caseId']),
@@ -2580,6 +2904,7 @@ export function apply(ctx, rawConfig = {}) {
     name: 'pixverse_quote',
     description: 'Get free credit estimates for one or more planned tasks. Returns per-item credits, the total estimate, and availability; a failed or unsupported quote is reported explicitly, never as 0. Does not confirm or submit anything.',
     parameters: objectSchema({
+      projectId:projectIdField,
       tasks: {
         type: 'array',
         items: objectSchema({
@@ -2588,6 +2913,7 @@ export function apply(ctx, rawConfig = {}) {
           quality: { type: 'string', enum: QUALITIES, description: 'Output resolution; defaults to 720p.' },
           duration: { type: 'integer', description: 'Seconds; defaults to 5.' },
           generateAudio: { type: 'boolean', description: 'Audio switch used by the quote; omit for the platform default (off).' },
+          ...referenceSchema,
           templateId: { type: 'integer', description: 'Template id for mode=template.' },
         }, ['mode']),
         description: 'Planned tasks to estimate, in order.',
@@ -2618,12 +2944,20 @@ export function apply(ctx, rawConfig = {}) {
     async execute(args, exec) {
       const tasks = Array.isArray(args.tasks) ? args.tasks : []
       if (tasks.length === 0) throw new Error('tasks must contain at least one quote')
+      const connection=await platformConnection(config)
+      let quotes=tasks
+      if(args.projectId){
+        const modes={t2v:'text',i2v:'image',f2v:'first_last',fusion:'fusion'}
+        if(tasks.some(t=>!Object.hasOwn(modes,t.mode)))throw Error('Unsupported project quote mode')
+        const plan=await chooseProject(ctx,config,exec,connection,tasks.map(t=>({...t,mode:modes[t.mode]})),args)
+        quotes=plan.tasks.map((t,i)=>({...t,mode:tasks[i].mode}))
+      }
       const items = []
       let totalCredits = 0
       let traceId = ''
-      for (const [index, task] of tasks.entries()) {
+      for (const [index, task] of quotes.entries()) {
         try {
-          const value = await apiQuote(config, quoteTaskFromArgs(task), exec.signal)
+          const value = await apiQuote(config, quoteTaskFromArgs(task), exec.signal,connection)
           if (typeof value.credits !== 'number' || !Number.isFinite(value.credits) || value.credits < 0) {
             throw new Error('报价缺失或非法')
           }
@@ -2635,14 +2969,18 @@ export function apply(ctx, rawConfig = {}) {
           items.push({ index, scene: task.mode, supported: false, error: String(error?.message ?? error) })
         }
       }
-      return { items, totalCredits, allSupported: items.every(item => item.supported), traceId }
+      const allSupported=items.every(item=>item.supported)
+      ensureRecipeConnection(connection,await platformConnection(config))
+      const status=spending(ctx,config,exec,connection)?.status()
+      return {billingNotice:spendingNotice(status,allSupported?totalCredits:null),items,totalCredits,allSupported,traceId}
     },
   })
 
   register({
     name: 'pixverse_generate_batch',
-    description: 'Submit a fixed batch plan: quote every task, show per-item and total estimated credits, ask the human to confirm the whole batch once, then submit sequentially. Any quote failure, unavailability, decline or changed estimate aborts without submitting. Supports text, image, first_last and fusion tasks.',
+    description: 'Submit a fixed batch plan: quote every task, then submit sequentially. With an active budget, covered tasks charge automatically without another confirmation. Otherwise ask for approval once. Use billingNotice for the receipt total. Do not retry failures automatically. Supports text, image, first_last and fusion tasks.',
     parameters: objectSchema({
+      projectId:projectIdField,
       tasks: {
         type: 'array',
         items: objectSchema({
@@ -2651,12 +2989,13 @@ export function apply(ctx, rawConfig = {}) {
           imageId: { type: 'integer', description: 'Uploaded img_id for image mode.' },
           firstFrameImageId: { type: 'integer', description: 'Uploaded first-frame img_id for first_last mode.' },
           lastFrameImageId: { type: 'integer', description: 'Uploaded last-frame img_id for first_last mode.' },
+          ...referenceSchema,
           references: { type: 'array', items: { type: 'string' }, description: 'Fusion references, one per asset, "<imgId>:<refName>".' },
           model: { type: 'string', description: 'PixVerse model id; defaults to v6.' },
           quality: { type: 'string', enum: QUALITIES, description: 'Output resolution; defaults to 720p.' },
           duration: { type: 'integer', description: 'Seconds; defaults to 5.' },
           aspectRatio: { type: 'string', enum: ASPECT_RATIOS, description: 'Output aspect ratio.' },
-          negativePrompt: { type: 'string', description: 'Negative prompt.' },
+          negativePrompt: { type: 'string', description: 'V6 only. Omit for V7.' },
           seed: { type: 'integer', description: 'Optional seed.' },
           generateAudio: { type: 'boolean', description: 'Audio switch; omit for the platform default (off).' },
         }, ['mode']),
@@ -2666,7 +3005,7 @@ export function apply(ctx, rawConfig = {}) {
     output: {
       schema: objectSchema({
         status: { type: 'string' },
-        totalCredits: { type: 'integer' },
+        totalCredits: { type: 'integer', description:'Estimated total. See billingNotice for the actual receipt total.' },
         region: { type: 'string' },
         items: {
           type: 'array',
@@ -2685,15 +3024,17 @@ export function apply(ctx, rawConfig = {}) {
     async execute(args, exec) {
       const tasks = Array.isArray(args.tasks) ? args.tasks : []
       if (tasks.length === 0) throw new Error('tasks must contain at least one generation')
+      const connection=await platformConnection(config)
+      const plan=await chooseProject(ctx,config,exec,connection,tasks,args)
       const accept = uniqueBatchReceipts()
-      const plans = tasks.map((task, index) => {
+      const plans = plan.tasks.map((task, index) => {
         const { endpoint, payload, prompt } = buildGenerationRequest(task)
         return {
           id: `task-${index + 1}`,
           scene: `生成 ${task.mode}`,
           quote: {
-            mode: QUOTE_MODE[task.mode],
-            model: task.model ?? 'v6',
+            mode: QUOTE_MODE[task.mode], videoReferences: payload.video_references,
+            model: payload.model,
             quality: task.quality ?? '720p',
             duration: task.duration ?? 5,
             generateAudio: task.generateAudio,
@@ -2702,7 +3043,7 @@ export function apply(ctx, rawConfig = {}) {
               : task.mode === 'first_last'
                 ? [`img ${task.firstFrameImageId}`, `img ${task.lastFrameImageId}`]
                 : task.mode === 'fusion'
-                  ? (task.references ?? [])
+                  ? referenceLabels(payload)
                   : [],
           },
           params: { endpoint, payload },
@@ -2711,7 +3052,7 @@ export function apply(ctx, rawConfig = {}) {
       })
       let outcome
       try {
-        outcome = await runConfirmedBatch(ctx, config, exec, plans)
+        outcome = await runConfirmedBatch(ctx, config, exec, plans,connection)
       } catch (error) {
         const detail = error instanceof PreflightError ? error.detail : undefined
         const hasStructured = detail !== undefined && (Array.isArray(detail.submitted) || detail.failed !== undefined || Array.isArray(detail.notSubmitted))
@@ -2789,7 +3130,7 @@ export function apply(ctx, rawConfig = {}) {
       duration: { type: 'integer', description: 'Duration for a standard template. The platform may override this with a template-level fixed duration; see effectLength in list results.' },
       quality: { type: 'string', enum: QUALITIES, description: 'Output resolution.' },
       aspectRatio: { type: 'string', enum: ASPECT_RATIOS, description: 'Aspect ratio for a text template.' },
-      negativePrompt: { type: 'string', description: 'Negative prompt.' },
+      negativePrompt: { type: 'string', description: 'V6 only. Omit for V7.' },
       seed: { type: 'integer', description: 'Optional seed.' },
       inputs: {
         type: 'array',
@@ -2972,6 +3313,8 @@ export function apply(ctx, rawConfig = {}) {
       }
       if (args.action === 'create') {
         const connection = await platformConnection(config)
+        const access=spending(ctx,config,exec,connection)
+        if(access && access.status().mode!=='once')throw new PreflightError('BUDGET_PAUSED','创建音色无法报价，请关闭预算后单独确认。')
         const { name, audioMediaId } = args
         const value = await confirmUnquotedPlan({
           scene: '创建自定义音色 · 音频 ' + positiveInteger(audioMediaId, 'audioMediaId'),

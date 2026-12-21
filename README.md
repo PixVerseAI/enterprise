@@ -30,25 +30,34 @@ You can also expand or upscale a shot, add sound, match motion, sync speech, and
 
 ## DeepSeek Harness plugin
 
-Generate videos in a DSH conversation and check tasks and credits in the PixVerse panel.
-Use DSH Desktop `0.2.1-rc.4`, `0.3.0-rc.3` or `0.3.0-rc.4` with Git installed. The plugin downloads and verifies its runtime on first use.
-No separate Python, PixVerse CLI or MCP setup is required.
+[Agent quick start](plugin/dsh/README.md#agent-quick-start) · [Manual setup](plugin/dsh/README.md#manual-setup) · [Usage guide](plugin/dsh/README.md#usage-guide)
 
-**Already using a ZIP or registry package?** [Back up your data and remove the old copy first](plugin/dsh/README.md#updating-and-moving-from-a-previous-installation).
+[Flower shop walkthrough](plugin/dsh/README.md#generate-your-first-video) · [Compare modes](plugin/dsh/README.md#try-a-different-shot) · [Plan a promo](plugin/dsh/README.md#choose-generation-preferences) · [Set a budget](plugin/dsh/README.md#run-a-sequence-on-a-budget)
 
-1. In **Plugins → Installed → Experimental plugins**, turn on **Custom plugin indexes**. This adds the **Discover** tab.
-2. Open **Discover → Add index source**. If you already have a source, open the index menu and choose **Manage index sources…**. Paste this URL and select **Add**.
+Turn two photos into a shot of a flower shop lighting up at dusk, or plan a
+whole promo and review the estimated cost before you generate.
+
+Use Git and DSH Desktop `0.2.1-rc.4`, `0.3.0-rc.3` or `0.3.0-rc.4`.
+Already have PixVerse? [Check how to update](plugin/dsh/README.md#updating-and-moving-from-a-previous-installation).
+
+1. In **Plugins → Installed → Experimental plugins**, enable **Custom plugin indexes**.
+2. Open **Discover → Add index source** and paste the URL below. If another
+   source is already set up, use the index menu → **Manage index sources**.
 
    ```text
    https://raw.githubusercontent.com/PixVerseAI/enterprise/dsh-index/index.json
    ```
 
-3. Under **PixVerse Enterprise**, install and enable **PixVerse**. Check that the source is `PixVerseAI/enterprise`, folder `plugin/dsh`.
-4. Open **PixVerse → Home → Set up**. Save your PixVerse Platform OpenAPI key in the panel and check the region and credit balance. Keep the key out of chat.
+3. Select **PixVerse Enterprise**, search for **PixVerse**, and verify
+   `PixVerseAI/enterprise`, folder `plugin/dsh`. Install and enable it.
+4. Save your production OpenAPI key in **PixVerse → Home → Set up** and check
+   the region and balance. Keep your key out of chat.
 
-To check for updates, refresh **Discover** and open **PixVerse**. Select a newer compatible version and confirm the update.
+Discover searches the selected index and lists the versions available there.
+The plugin downloads and verifies its runtime on first use. No separate
+Python, CLI or MCP setup is needed.
 
-[Plugin guide](plugin/dsh/README.md) · [v1.1.1 runtime assets and platform notes](https://github.com/PixVerseAI/enterprise/releases/tag/dsh-v1.1.1)
+[Full plugin guide](plugin/dsh/README.md) · [Runtime and platform notes](https://github.com/PixVerseAI/enterprise/releases/tag/dsh-v1.1.1)
 
 ## Install with an AI assistant
 

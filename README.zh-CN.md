@@ -28,23 +28,27 @@ CLI `1.0.0` 新增 `video quote` 费用预估和 `media verify-audio` 音频校�
 
 ## DeepSeek Harness 插件
 
-在 DSH 对话中生成视频，在 PixVerse 面板查看任务和积分。请先安装 Git，并使用DSH Desktop `0.2.1-rc.4`、`0.3.0-rc.3` 或 `0.3.0-rc.4`。首次使用时插件会自动下载并校验运行时，无需预装 Python、PixVerse CLI 或配置 MCP。
+[Agent 快速接入](plugin/dsh/README.zh-CN.md#agent-快速接入) · [人工接入](plugin/dsh/README.zh-CN.md#人工接入) · [使用指南](plugin/dsh/README.zh-CN.md#使用指南)
 
-**已通过 ZIP 或注册表安装？** 请先按[迁移指南](plugin/dsh/README.md#updating-and-moving-from-a-previous-installation)备份数据并卸载旧版。
+[花店图文教程](plugin/dsh/README.zh-CN.md#生成第一条视频) · [选择生成模式](plugin/dsh/README.zh-CN.md#选生成模式) · [宣传片与生成偏好](plugin/dsh/README.zh-CN.md#做一支宣传片) · [设置生成预算](plugin/dsh/README.zh-CN.md#设置生成预算)
 
-1. 打开「插件 → 已安装 → 实验性插件」，开启「自定义插件索引」。插件页会出现「发现」标签。
-2. 进入「发现 → 添加索引源」。如果已添加其他索引，打开索引下拉菜单，选择「管理索引源…」。粘贴以下地址，点击「添加」。
+在 DSH 对话里用两张照片做一段花店亮灯的短片，也可以先看整支宣传片的分镜和报价，再决定是否生成。
+
+先安装 Git，使用 DSH Desktop `0.2.1-rc.4`、`0.3.0-rc.3` 或 `0.3.0-rc.4`。已安装过 PixVerse？请看[更新与迁移](plugin/dsh/README.zh-CN.md#更新与迁移)。
+
+1. 打开「插件 → 已安装 → 实验性插件」，启用「自定义插件索引」。
+2. 进入「发现 → 添加索引源」，粘贴下方地址。已有其他来源时，从索引菜单打开「管理索引源」。
 
    ```text
    https://raw.githubusercontent.com/PixVerseAI/enterprise/dsh-index/index.json
    ```
 
-3. 在 **PixVerse Enterprise** 下选择 **PixVerse**，核对来源为 `PixVerseAI/enterprise` 仓库的 `plugin/dsh` 目录，安装并启用。
-4. 打开「PixVerse → 首页 → 去配置」，在面板中保存 PixVerse Platform OpenAPI Key，核对生效区域和积分余额。请勿将密钥发到对话中。
+3. 选中 **PixVerse Enterprise** 后搜索 **PixVerse**，核对来源为 `PixVerseAI/enterprise` 的 `plugin/dsh` 目录，确认安装并启用。
+4. 在「PixVerse → 首页 → 去配置」保存生产 OpenAPI Key，核对地域与余额。请勿把 Key 发到聊天里。
 
-后续在「发现」中刷新并打开 PixVerse 即可检查更新。有兼容的新版本时，选择新版本并确认更新。
+「发现」只搜索当前索引。可安装版本以索引为准。首次使用会自动下载并校验运行包，无需另装 Python、CLI 或 MCP。
 
-[插件使用指南](plugin/dsh/README.md) · [v1.1.1 运行包与平台支持](https://github.com/PixVerseAI/enterprise/releases/tag/dsh-v1.1.1)
+[完整插件指南](plugin/dsh/README.zh-CN.md) · [运行包与平台支持](https://github.com/PixVerseAI/enterprise/releases/tag/dsh-v1.1.1)
 
 ## 让 AI 助手安装
 

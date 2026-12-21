@@ -1,6 +1,21 @@
 // 费用预估与真实用户确认核心：报价、确认、复核、逐条提交全部由调用方注入。
 // 模块不联网、不保存授权；确认只对本次固定的完整计划有效。
 
+// Only an explicit capacity rejection is safe to resubmit. A timeout,
+// malformed receipt or otherwise unknown delivery must stop the sequence.
+const capacityDelays = [5000, 10000, 20000, 30000, 45000, 60000]
+function waitForSlot(ms,signal) {
+  return new Promise((resolve,reject)=>{
+    const finish=()=>{signal?.removeEventListener('abort',abort);resolve()}
+    const timer=setTimeout(finish,ms)
+    const abort=()=>{clearTimeout(timer);reject(new PreflightError('ABORTED','已取消排队。'))}
+    if(signal?.aborted)abort()
+    else signal?.addEventListener('abort',abort,{once:true})
+  })
+}
+export const capacityRejected=error=>error?.submissionState==='rejected' &&
+  String(error.code)==='500044' && !error.detail?.accepted
+
 export const PREFLIGHT_TTL_MS = 5 * 60 * 1000
 export const APPROVE_LABEL = '确认提交'
 export const REJECT_LABEL = '取消本次操作（提交此选择不会扣费）'
@@ -45,7 +60,7 @@ async function quoteAll(quote, tasks, signal) {
     try {
       result = await quote(task)
     } catch (error) {
-      throw new PreflightError('QUOTE_FAILED', `费用暂不可预估，未提交（${task.scene ?? task.id}）：${error?.message ?? '报价失败'}`)
+      throw new PreflightError('QUOTE_FAILED', `费用暂不可预估，未提交（${task.scene ?? task.id}）：${error?.message ?? '报价失败'}`, {unavailable:error?.quoteUnavailable===true})
     }
     if (result === null || typeof result !== 'object') {
       throw new PreflightError('QUOTE_INVALID', `费用暂不可预估，未提交（${task.scene ?? task.id}）：报价响应无效`)
@@ -166,7 +181,7 @@ export async function confirmUnquotedPlan({
  * signal 贯穿报价、确认与提交；once 确认只对当前完整计划有效。
  */
 export async function confirmPlan({
-  tasks, target, region, quote, ask, beforeSubmit, submit,
+  tasks, target, region, quote, ask, beforeSubmit, submit, budget, waitForCapacity = waitForSlot,
   now = () => Date.now(), ttlMs = PREFLIGHT_TTL_MS, maxReconfirm = 1, signal,
 }) {
   if (!Array.isArray(tasks) || tasks.length === 0) throw new PreflightError('NO_TASKS', '没有可提交的任务')
@@ -178,28 +193,45 @@ export async function confirmPlan({
   const initialTarget = await readTarget()
   const snapshot = fingerprint(initialTarget, tasks)
   const quotedAt = now()
-  let items = await quoteAll(quote, tasks, signal)
+  const initial = budget?.status()
+  if(budget?.busy())throw new PreflightError('BUDGET_BUSY','请先完成当前授权。')
+  let items, grantId
+  let expectedId=initial?.id
+  function ensureGrant(){
+    if(budget && (budget.busy()||budget.status().id!==expectedId))
+      throw new PreflightError('BUDGET_CHANGED','预算正在调整或已变化，请重新发起。')
+  }
+  try {
+    items = await quoteAll(quote, tasks, signal)
+  } catch (error) {
+    // Only a transport outage qualifies. Business errors, malformed responses,
+    // unsupported combinations and insufficient credits never imply consent.
+    if (!initial?.risky || tasks.length !== 1 || !error.detail?.unavailable) throw error
+    grantId = initial.id
+    items = [{ credits:null }]
+  }
   let reconfirms = 0
-
-  for (;;) {
+  while (items[0].credits !== null) {
+    ensureGrant()
     const detail = buildDetail(initialTarget, tasks, items)
-    let answer
+    const question = {
+      id: QUESTION_ID,
+      question: `确认提交这 ${tasks.length} 个任务？`,
+      header: '确认费用',
+      detail: detail.text,
+      options: [{ label: APPROVE_LABEL }, { label: REJECT_LABEL }],
+      intent: { kind: 'approval', approve: APPROVE_LABEL, reject: REJECT_LABEL },
+    }
+    let decision
     try {
-      answer = await ask({
-        questions: [{
-          id: QUESTION_ID,
-          question: `确认提交这 ${tasks.length} 个任务？`,
-          header: '确认费用',
-          detail: detail.text,
-          options: [{ label: APPROVE_LABEL }, { label: REJECT_LABEL }],
-          intent: { kind: 'approval', approve: APPROVE_LABEL, reject: REJECT_LABEL },
-        }],
-      })
+      decision = budget ? await budget.authorize(question,detail) : {answer:await ask({questions:[question]})}
     } catch (error) {
+      if (error instanceof PreflightError) throw error
       throw new PreflightError('ASK_FAILED', `未获得用户确认，未提交：${error?.message ?? '确认失败'}`)
     }
     ensureLive(signal)
-    requireApproval(answer)
+    expectedId = grantId = decision.id
+    if (!grantId) requireApproval(decision.answer)
     if (now() - quotedAt > ttlMs) throw new PreflightError('EXPIRED', '本次确认已过期，请重新发起，未提交')
 
     const currentTarget = await readTarget()
@@ -219,8 +251,19 @@ export async function confirmPlan({
     items = next
   }
 
+  ensureGrant()
+  const reservation = grantId ? budget.reserve(grantId,items.map(item=>item.credits)) : null
+  try {
+    return await submitPlan({tasks, readTarget, beforeSubmit, signal, now, quotedAt, ttlMs, snapshot, items, submit, reservation, quote, waitForCapacity, ensureGrant})
+  } finally {
+    reservation?.release()
+  }
+}
+
+async function submitPlan({tasks, readTarget, beforeSubmit, signal, now, quotedAt, ttlMs, snapshot, items, submit, reservation, quote, waitForCapacity, ensureGrant}) {
   const submitted = []
-  for (let index = 0; index < tasks.length; index++) {
+  let retry=0
+  for (let index = 0; index < tasks.length;) {
     const task = tasks[index]
     const remaining = () => tasks.slice(index).map(item => item.id)
     if (signal?.aborted) {
@@ -233,11 +276,33 @@ export async function confirmPlan({
     // connection guard throws, earlier accepted IDs belong to the result.
     let current
     try {
+      if(retry){
+        // Keep the existing reservation. Do not re-run accepted batch items,
+        // and never use a previous approval for a different price or account.
+        const delay=capacityDelays[retry-1]
+        if(now()-quotedAt+delay>=ttlMs)throw new PreflightError('EXPIRED','批准即将过期，已停止排队。')
+        reservation.waiting(true)
+        await waitForCapacity(delay,signal)
+        ensureLive(signal)
+        ensureGrant()
+        reservation.check()
+        beforeSubmit?.(task)
+        if(now()-quotedAt>=ttlMs)throw new PreflightError('EXPIRED','排队超时，已停止提交。')
+        if(fingerprint(await readTarget(),tasks)!==snapshot)
+          throw new PreflightError('TARGET_CHANGED','排队期间账号或参数已变化。')
+        const [fresh]=await quoteAll(quote,[task],signal)
+        if(fresh.credits!==items[index].credits)
+          throw new PreflightError('REQUOTE_CHANGED','排队期间报价发生变化，请核对后重新发起。')
+        items[index]=fresh
+        ensureGrant()
+        reservation.waiting(false)
+      }
       current = await readTarget()
       beforeSubmit?.(task)
+      reservation?.check()
     } catch (error) {
       throw new PreflightError(error?.code || 'TARGET_CHANGED',
-        '当前连接或请求已变化，剩余条目未发送，请重新核对', {
+        (error instanceof PreflightError?error.message:'当前连接或请求已变化，请重新核对。')+'剩余条目未发送。', {
           abortedIndex: index, submitted, notSubmitted: remaining(), unknown: false,
         })
     }
@@ -251,9 +316,19 @@ export async function confirmPlan({
       throw new PreflightError('TARGET_CHANGED', '地域、地址或账号目标已变化，后续任务未提交', { abortedIndex: index, submitted, notSubmitted: remaining() })
     }
     try {
-      const result = await submit(task)
+      const result = await submit(task, reservation)
       submitted.push({ id: task.id, scene: task.scene ?? '', credits: items[index].credits, result })
+      index++
+      retry=0
     } catch (error) {
+      if(reservation && items[index].credits!==null && capacityRejected(error)){
+        if(signal?.aborted)throw new PreflightError('ABORTED','已取消，本项被明确拒绝，后续未发送。',
+          {abortedIndex:index,submitted,notSubmitted:remaining(),unknown:false})
+        if(retry<capacityDelays.length){
+          retry++
+          continue
+        }
+      }
       // The platform returned a valid ID. Local persistence is a separate step:
       // stop the batch without classifying an accepted task as failed or unknown.
       if (error instanceof PreflightError && error.code === 'HISTORY_WRITE_FAILED' && error.detail?.accepted) {
@@ -281,6 +356,6 @@ export async function confirmPlan({
       })
     }
   }
-  const totalCredits = items.reduce((sum, item) => sum + item.credits, 0)
+  const totalCredits = items[0].credits===null ? submitted[0].result?.credits ?? null : items.reduce((sum, item) => sum + item.credits, 0)
   return { status: 'submitted', submitted, totalCredits, items }
 }

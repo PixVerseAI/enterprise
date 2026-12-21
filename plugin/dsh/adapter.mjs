@@ -15,12 +15,26 @@ const aliases = {
   image_references: 'image_ref', video_references: 'video_ref', audio_references: 'audio_ref',
 }
 
+// Keep preview, preflight, history and the CLI aligned, including old cards.
+export function modelOptions(args) {
+  const model=String(args.model??'v6').trim().toLowerCase()
+  const negative=args.negativePrompt
+  return {model,...(!['v7','gaze'].includes(model)&&negative!=null?{negative_prompt:negative}:{})}
+}
+
 export function generationOptions(endpoint, payload) {
   const key = /^video\/([a-z_]+)\/generate$/.exec(endpoint)?.[1]
   const operation = payload.template_id === undefined ? operations.get(key) : 'template_generate'
   if (!operation) throw new Error('Unsupported PixVerse operation')
   const params = Object.fromEntries(Object.entries(payload).map(([k, value]) =>
     [Object.hasOwn(aliases, k) ? aliases[k] : k, value]))
+  if(params.model!=null){
+    params.model=modelOptions(params).model
+    if(['v7','gaze'].includes(params.model)){
+      delete params.negative_prompt
+      delete params.negativePrompt
+    }
+  }
   if (operation === 'template_generate') {
     params.img_id = params.img_ids ?? (params.img_id === undefined ? [] : [params.img_id])
     delete params.img_ids

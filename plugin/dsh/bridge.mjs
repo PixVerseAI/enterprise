@@ -3,7 +3,7 @@ import { Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import { runtimePath } from './runtime.mjs'
 
-export async function invoke(request, signal, attachment) {
+export async function invoke(request, signal, attachment, beforeLaunch) {
   const input = JSON.stringify(request, (_, value) => {
     if (typeof value === 'number' && (!Number.isFinite(value) ||
         (Number.isInteger(value) && !Number.isSafeInteger(value)))) {
@@ -15,6 +15,7 @@ export async function invoke(request, signal, attachment) {
   signal?.throwIfAborted()
   const executable = await runtimePath()
   signal?.throwIfAborted()
+  beforeLaunch?.()
   const env = {}
   for (const key of ['SystemRoot', 'TEMP', 'TMP', 'TMPDIR']) {
     if (process.env[key]) env[key] = process.env[key]

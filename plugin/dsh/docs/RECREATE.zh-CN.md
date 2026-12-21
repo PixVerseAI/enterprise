@@ -2,7 +2,7 @@
 
 复刻会用示例的原素材和提示词重新生成一次。V6 支持相同操作时，原片即使用 V6 Max 生成，也可以用 V6 重做。重新生成会得到一条新视频。
 
-发送草稿后，PixVerse 先准备原素材。文生、图生、首尾帧和多参考图有实时费用预估。其他配方在 DSH 确认框里显示本次预计积分，用户确认后才调用平台。
+PixVerse prepares the original assets and requests a quote. By default, DSH asks for approval before submission. With a [budget](../README.md#run-a-sequence-on-a-budget), the same steps use the remaining authorization. Subject selection and replacement are charged separately.
 
 ## 当前可复刻
 
@@ -11,7 +11,7 @@
 | SC-01 沙漠公路日落 | 沿用原提示词，无需输入素材 | 原片 V6 Max，复刻用 V6、720p、8 秒、16:9 |
 | SC-02 湖畔露营咖啡 | 沿用原图和提示词 | 原片 V6 Max，复刻用 V6、720p、8 秒 |
 | SC-03 首尾帧 | 原图按首帧、尾帧顺序上传 | V6、720p、8 秒 |
-| SC-04 多参考图 | 依序上传人物、夹克、场景，绑定 `person`、`item`、`place` | V6、720p、8 秒、16:9 |
+| SC-04 Multi-reference video | 依序上传人物、夹克、场景，绑定 `person`、`item`、`place` | V6、720p、8 秒、16:9 |
 
 ## 人物替换
 
@@ -35,7 +35,7 @@
 
 国内和海外生产均通过 V6 文生、图生的 8 秒报价。编辑、口播及 MV 在确认框里显示服务端预计积分。两个原音色在实测海外预发账号可用。生产验证范围为只读核对和素材准备，提交测试在预发执行。
 
-文生、图生、首尾帧、多参考图和视频延长的请求均指定 V6。扩幅、超分、音效、角色模仿、口型同步、图片数字人、人物替换和 MV 按各自接口的入参执行。人物替换使用选区，MV 使用对应的工作流类型。 [PixVerse 模型能力表](https://docs.platform.pixverse.ai/model-capability-map-2394982m0)
+文生、图生、首尾帧、Multi-reference video和视频延长的请求均指定 V6。扩幅、超分、音效、角色模仿、口型同步、图片数字人、人物替换和 MV 按各自接口的入参执行。人物替换使用选区，MV 使用对应的工作流类型。 [PixVerse 模型能力表](https://docs.platform.pixverse.ai/model-capability-map-2394982m0)
 
 表中为内置初始值。使用创作卡时，发送后读取当前卡片的素材和参数；旧版纯文字引用不支持所有新字段。原例成片用于预览，在示例素材区点击缩略图即可打开原图。SC-04 的草稿和已发消息显示 `〔person〕`、`〔item〕`、`〔place〕`，避免 DSH 把角色识别为本地文件。用户发送后，Host 只在 Fusion 请求里将三个精确占位恢复为 PixVerse 的 `@角色` 引用。任务历史保留用户原文。
 

@@ -12,7 +12,7 @@ window.__ModuleLoader__.load({
     }
 
     const BRIDGE = '/api'
-    const CLIENT_VERSION = '1.1.3'
+    const CLIENT_VERSION = '1.1.9'
 
     function report(message) {
       try {
@@ -88,7 +88,7 @@ window.__ModuleLoader__.load({
       recreateVoice: "音色",
       recreateMusicStyle: "音乐视频风格",
       recreateV6FromMax: "原片使用 V6 Max，复刻默认使用 V7（可切回 V6）。",
-      recreateSwapApprovals: "发送后需确认两次费用，分别用于定位原视频人物和生成视频。",
+      recreateSwapApprovals: "定位原视频人物和生成视频分两步计费。",
       recreateAudioOn: "含音频",
       recreateAudioOff: "无音频",
       recreateAction: "一键填入",
@@ -249,7 +249,7 @@ window.__ModuleLoader__.load({
       modeText: "文生视频",
       modeImage: "图生视频",
       modeFirstLast: "首尾帧",
-      modeFusion: "多参考图",
+      modeFusion: "多参考视频",
       modeExpand: "视频扩幅",
       modeExtend: "视频续写",
       modeUpscale: "清晰度提升",
@@ -299,7 +299,7 @@ window.__ModuleLoader__.load({
       showcaseTextVideo: "文生视频",
       showcaseImageVideo: "图生视频",
       showcaseFrames: "首尾帧",
-      showcaseFusion: "多参考图",
+      showcaseFusion: "多参考视频",
       showcaseFirstFrame: "首帧",
       showcaseLastFrame: "尾帧",
       showcasePerson: "Person",
@@ -387,7 +387,7 @@ window.__ModuleLoader__.load({
       recreateVoice: "Voice",
       recreateMusicStyle: "Music video style",
       recreateV6FromMax: "Original made with V6 Max. Recreates with V7 by default (V6 available).",
-      recreateSwapApprovals: "After sending, confirm the cost to locate the subject and then the cost to generate the video.",
+      recreateSwapApprovals: "Subject selection and generation are charged separately.",
       recreateAudioOn: "Audio on",
       recreateAudioOff: "Audio off",
       recreateAction: "Use in chat",
@@ -547,7 +547,7 @@ window.__ModuleLoader__.load({
       modeText: "Text to video",
       modeImage: "Image to video",
       modeFirstLast: "First and last frame",
-      modeFusion: "Reference images",
+      modeFusion: "Multi-reference video",
       modeExpand: "Video expand",
       modeExtend: "Video extend",
       modeUpscale: "Upscale",
@@ -597,7 +597,7 @@ window.__ModuleLoader__.load({
       showcaseTextVideo: "Text to video",
       showcaseImageVideo: "Image to video",
       showcaseFrames: "First and last frame",
-      showcaseFusion: "Reference images",
+      showcaseFusion: "Multi-reference video",
       showcaseFirstFrame: "First frame",
       showcaseLastFrame: "Last frame",
       showcasePerson: "Person",
@@ -651,6 +651,86 @@ window.__ModuleLoader__.load({
       refresh: 'data:image/svg+xml;base64,PHN2ZyBwcmVzZXJ2ZUFzcGVjdFJhdGlvPSJub25lIiBvdmVyZmxvdz0idmlzaWJsZSIgc3R5bGU9ImRpc3BsYXk6IGJsb2NrOyIgd2lkdGg9IjE2IiBoZWlnaHQ9IjE2IiB2aWV3Qm94PSIwIDAgMTYgMTYiIGZpbGw9Im5vbmUiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyI+CjxnIGlkPSJJY29uIC8gcmVmcmVzaCI+CjxwYXRoIGlkPSJWZWN0b3IiIGQ9Ik0yLjY2NjY3IDhDMi42NjY2NyAxMC45NDU1IDUuMDU0NDggMTMuMzMzMyA4IDEzLjMzMzNDMTAuOTQ1NSAxMy4zMzMzIDEzLjMzMzMgMTAuOTQ1NSAxMy4zMzMzIDhDMTMuMzMzMyA1LjA1NDQ4IDEwLjk0NTUgMi42NjY2NyA4IDIuNjY2NjdDNi41MjcyNCAyLjY2NjY3IDUuMTkzOTEgMy4yNjM2MiA0LjIyODc3IDQuMjI4NzdMMy41NTU1NSA1LjAzNzA0TTMuNTU1NTUgMi42NjY2N1Y1LjAzNzA0SDUuOTI1OTMiIHN0cm9rZS13aWR0aD0iMS4wNjY2NyIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIiBzdHJva2U9IiM2MTY2NkIiLz4KPC9nPgo8L3N2Zz4K',
     }
     const CLIENT_CSS = `
+.pv-root dialog.pv-pref-dialog {
+  --bg:light-dark(#edf0f4,#151517);--paper:light-dark(#fff,#222223);--ink:light-dark(#111419,#f3f4f6);--sub:light-dark(#57616f,#c5c9d1);--muted:light-dark(#626c7c,#abaeba);--line:light-dark(#dde2ea,#3e3f43);--soft:light-dark(#f2f4f7,#2d2d30);--choice:light-dark(#fff,#414247);--brand:light-dark(#2e59d7,#99bbff);--primary:light-dark(#315edb,#94b6ff);--on:light-dark(#fff,#102346);--gold:light-dark(#a86304,#ffd07a);--coin:light-dark(#efad3b,#fac05a);
+  --shade:0 16px 54px #10182826;font:14px/1.5 -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif;color:var(--ink);font-variant-numeric:tabular-nums;text-align:left;box-sizing:border-box;white-space:normal;margin:auto}
+.pv-root dialog.pv-pref-dialog *{box-sizing:border-box}
+.pv-root dialog.pv-pref-dialog button,.pv-root dialog.pv-pref-dialog input{font:inherit;color:inherit}
+.pv-root dialog.pv-pref-dialog button{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:36px;border:1px solid transparent;border-radius:8px;padding:0 15px;background:none;cursor:pointer;white-space:nowrap;font-weight:500;transition:background .14s,transform .12s,filter .14s}
+.pv-root dialog.pv-pref-dialog button:enabled:active{transform:translateY(1px)}
+.pv-root dialog.pv-pref-dialog button:hover{background:var(--soft)}
+.pv-root dialog.pv-pref-dialog button:focus-visible,.pv-root dialog.pv-pref-dialog input:focus-visible+span{outline:2px solid var(--brand);outline-offset:2px}
+.pv-root dialog.pv-pref-dialog button:disabled{color:var(--muted);opacity:.58;cursor:default;background:none}
+.pv-root dialog.pv-pref-dialog svg{flex:none;display:block}
+.pv-root dialog.pv-pref-dialog h1,.pv-root dialog.pv-pref-dialog h2,.pv-root dialog.pv-pref-dialog p{margin:0}
+.pv-root dialog.pv-pref-dialog [hidden]{display:none!important}
+.pv-root dialog.pv-pref-dialog{background:none;padding:0;border:none;width:min(520px,100vw - 32px);max-width:none;max-height:calc(100dvh - 24px);overflow:visible;font:inherit}
+.pv-root dialog.pv-pref-dialog::backdrop{background:rgb(9 9 16 / 40%)}
+.pv-root dialog.pv-pref-dialog article{width:100%;background:var(--paper);border:1px solid var(--line);border-radius:16px;box-shadow:var(--shade);display:flex;flex-direction:column;max-height:calc(100dvh - 24px);--pad:24px;overflow:hidden}
+.pv-root dialog.pv-pref-dialog header,.pv-root dialog.pv-pref-dialog footer,.pv-root dialog.pv-pref-dialog .line,.pv-root dialog.pv-pref-dialog .options,.pv-root dialog.pv-pref-dialog .tip,.pv-root dialog.pv-pref-dialog .label,.pv-root dialog.pv-pref-dialog .sum{display:flex;align-items:center}
+.pv-root dialog.pv-pref-dialog header{gap:10px;padding:19px var(--pad) 14px}
+.pv-root dialog.pv-pref-dialog header>svg{color:var(--brand)}
+.pv-root dialog.pv-pref-dialog h1{font-size:18px;line-height:26px;font-weight:600;letter-spacing:-.25px}
+.pv-root dialog.pv-pref-dialog header span{margin-left:auto;color:var(--muted);font-size:12px}
+.pv-root dialog.pv-pref-dialog .pref-close{width:32px;min-height:32px;margin-right:-7px;color:var(--sub);padding:0}
+.pv-root dialog.pv-pref-dialog main{padding:2px var(--pad) 18px;min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin}
+.pv-root dialog.pv-pref-dialog h2{font-size:16px;line-height:23px;font-weight:600}
+.pv-root dialog.pv-pref-dialog .intro{color:var(--sub);margin-bottom:18px;font-size:13px}
+.pv-root dialog.pv-pref-dialog .pref-choices{display:grid;gap:14px}
+.pv-root dialog.pv-pref-dialog .line{gap:16px;display:grid;grid-template-columns:78px 1fr}
+.pv-root dialog.pv-pref-dialog .label{font-weight:500;gap:8px;white-space:nowrap}
+.pv-root dialog.pv-pref-dialog .options{border:0;margin:0;min-width:0;padding:3px;gap:2px;background:var(--soft);border-radius:10px}
+.pv-root dialog.pv-pref-dialog label{position:relative;flex:1;min-width:0;cursor:pointer}
+.pv-root dialog.pv-pref-dialog input[type=radio]{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;margin:0}
+.pv-root dialog.pv-pref-dialog label span{min-height:36px;display:flex;align-items:center;justify-content:center;gap:5px;font-size:13px;line-height:18px;border-radius:7px;color:var(--sub);transition:background .15s,color .15s;white-space:nowrap}
+.pv-root dialog.pv-pref-dialog label:hover span{color:var(--ink);background:color-mix(in srgb,var(--choice) 52%,transparent)}
+.pv-root dialog.pv-pref-dialog input:checked+span{font-weight:600;color:var(--ink);background:var(--choice);box-shadow:0 1px 4px #1018281c,0 0 0 1px #10182805}
+.pv-root dialog.pv-pref-dialog input:checked+span svg{color:var(--brand)}
+.pv-root dialog.pv-pref-dialog .summary{margin-top:20px;padding:14px 16px;background:var(--soft);border-radius:12px}
+.pv-root dialog.pv-pref-dialog .sum{gap:6px;justify-content:space-between;flex-wrap:wrap}
+.pv-root dialog.pv-pref-dialog .sum>span{font-size:13px;color:var(--sub)}
+.pv-root dialog.pv-pref-dialog .sum b{font-weight:600;letter-spacing:.1px;font-size:14px}
+.pv-root dialog.pv-pref-dialog .sum b i{font-weight:400;color:var(--muted);margin:0 7px;font-style:normal}
+.pv-root dialog.pv-pref-dialog .tip{gap:7px;font-size:12px;line-height:19px;color:var(--sub);margin-top:13px;align-items:flex-start}
+.pv-root dialog.pv-pref-dialog .tip svg{margin-top:2px}
+.pv-root dialog.pv-pref-dialog footer{margin:0 var(--pad);gap:10px;padding:17px 0 20px;border-top:1px solid var(--line)}
+.pv-root dialog.pv-pref-dialog .pref-reset{margin-right:auto;padding:0 4px;color:var(--sub);font-size:13px}
+.pv-root dialog.pv-pref-dialog .pref-cancel{border-color:var(--line);color:var(--sub);min-width:80px}
+.pv-root dialog.pv-pref-dialog .primary{background:var(--primary);color:var(--on);font-weight:600}
+.pv-root dialog.pv-pref-dialog .primary:hover{background:var(--primary);filter:brightness(1.06)}
+@media(max-width:500px){
+.pv-root dialog.pv-pref-dialog article{--pad:16px}
+.pv-root dialog.pv-pref-dialog header{padding-block:13px 10px;gap:7px}
+.pv-root dialog.pv-pref-dialog .line{display:block}
+.pv-root dialog.pv-pref-dialog .options{margin-top:6px}
+.pv-root dialog.pv-pref-dialog .pref-choices{gap:12px}
+.pv-root dialog.pv-pref-dialog h2{font-size:15px}
+.pv-root dialog.pv-pref-dialog .summary{padding:12px;margin-top:16px}
+.pv-root dialog.pv-pref-dialog .sum b{font-size:13px}
+.pv-root dialog.pv-pref-dialog .sum b i{margin-inline:4px}
+.pv-root dialog.pv-pref-dialog footer{gap:6px;padding-block:12px}
+.pv-root dialog.pv-pref-dialog footer button{padding:0 10px;font-size:13px}
+.pv-root dialog.pv-pref-dialog .pref-cancel{min-width:54px}
+.pv-root dialog.pv-pref-dialog label span{font-size:12px;gap:3px}
+.pv-root dialog.pv-pref-dialog main{padding-bottom:14px}
+.pv-root dialog.pv-pref-dialog .tip{margin-top:10px}
+}
+@media(max-width:365px){
+.pv-root dialog.pv-pref-dialog .options label:first-child span svg,.pv-root dialog.pv-pref-dialog .pref-reset svg{display:none}
+.pv-root dialog.pv-pref-dialog .pref-reset{padding:0;font-size:12px}
+.pv-root dialog.pv-pref-dialog .summary{padding:10px}
+.pv-root dialog.pv-pref-dialog header span{font-size:11px}
+.pv-root dialog.pv-pref-dialog .tip{line-height:18px}
+.pv-root dialog.pv-pref-dialog .summary{margin-top:14px}
+.pv-root dialog.pv-pref-dialog .pref-choices{gap:10px}
+}
+@media(max-height:520px){
+.pv-root dialog.pv-pref-dialog header{padding-block:6px}
+.pv-root dialog.pv-pref-dialog footer{padding-block:8px}
+}
+.pv-pref-dialog [role=alert] {color:var(--pv-danger)}
+.pv-pref-dialog svg {flex:none}
+
 @font-face {
   font-family: "PixVerse UI";
   font-style: normal;
@@ -836,6 +916,125 @@ window.__ModuleLoader__.load({
   font-variant-numeric: tabular-nums;
 }
 .pv-panel__scroll { flex: 1 1 auto; min-height: 0; overflow: auto; }
+.pv-allowance {
+  container-type:inline-size;min-width:0;display:grid;grid-template-columns:minmax(0,1fr);gap:12px;
+  margin-bottom:12px;padding:15px;border:1px solid var(--pv-line);border-radius:16px;
+  background:var(--pv-surface);color:var(--pv-text);font-size:13px;line-height:20px;
+  font-variant-numeric:tabular-nums;overflow-wrap:anywhere;
+}
+.pv-allowance :is(p,small,.pv-budget-line,.pv-budget-note) {font-size:12px;line-height:18px;color:var(--pv-muted);margin:0}
+.pv-allowance :is(.pv-budget-title,.pv-budget-line,.pv-budget-field,.actions,.pv-toggle-row,summary,.pv-budget-note,.pv-limit-row),.pv-allowance.strip {display:flex;align-items:center;gap:8px}
+.pv-allowance :is(.pv-budget-line,.pv-toggle-row,summary,.pv-limit-row) {justify-content:space-between}
+.pv-allowance .pv-budget-title strong {font-size:15px;line-height:22px;font-weight:600}
+.pv-allowance .pv-budget-title small {margin-left:auto;color:var(--pv-subtle);flex:none}
+.pv-allowance .pv-budget-title svg {color:var(--pv-brand)}
+.pv-allowance.strip {margin:4px 12px;padding:4px 8px;justify-content:space-between;font-size:12px;flex-wrap:wrap;background:var(--pv-soft);border:0;border-radius:8px}
+.pv-allowance button {background:none;color:var(--pv-muted);padding:6px 12px;font:inherit;cursor:pointer;border:0;border-radius:8px;min-height:32px}
+.pv-allowance button:enabled:hover {background:var(--pv-hover);color:var(--pv-text)}
+.pv-allowance.strip button {min-height:24px;padding:2px 4px;color:var(--pv-brand)}
+.pv-allowance .actions {justify-content:flex-end;padding-top:12px;border-top:1px solid var(--pv-divider);flex-wrap:wrap}
+.pv-allowance .actions button {font-weight:500}
+.pv-allowance .actions button.main {min-width:96px;background:light-dark(#315edb,#92b6ff);color:light-dark(white,#112243)}
+.pv-allowance.risk .actions button.main {background:light-dark(#b52a30,#ffaca7);color:light-dark(white,#3e0d0e)}
+.pv-allowance .actions button.main:enabled:hover {filter:brightness(1.08)}
+.pv-allowance button:disabled {opacity:.48;cursor:default}
+.pv-budget-modes {display:flex;gap:2px;padding:3px;background:var(--pv-soft);border-radius:10px}
+.pv-allowance .pv-budget-modes button {flex:1;padding:5px 2px;font-size:12px;line-height:18px;min-height:28px;min-width:0;overflow-wrap:anywhere;border-radius:7px}
+.pv-allowance .pv-budget-modes button[aria-pressed=true] {font-weight:600;color:var(--pv-text);background:light-dark(white,#46474c);box-shadow:0 1px 3px #1018281c}
+.pv-allowance .pv-limit-row {flex-wrap:wrap}
+.pv-allowance .pv-budget-field {padding:0 10px;min-height:40px;min-width:0;max-width:100%;flex:1 1 130px;border:1px solid var(--pv-line);border-radius:8px;color:var(--pv-muted);font-size:12px}
+.pv-allowance .pv-budget-field input {width:0;min-width:0;flex:1;text-align:right;appearance:textfield;border:none;background:none;box-shadow:none;font-family:inherit;font-size:18px;font-weight:600;line-height:24px;padding:0;color:var(--pv-text);font-variant-numeric:tabular-nums}
+.pv-allowance .pv-budget-field input::-webkit-inner-spin-button {appearance:none}
+.pv-allowance .pv-budget-field:focus-within {border-color:var(--pv-focus);box-shadow:0 0 0 2px var(--pv-info-bg)}
+.pv-allowance .pv-budget-field:has(:invalid) {border-color:var(--pv-danger)}
+.pv-allowance .pv-toggle-row,.pv-allowance summary {cursor:pointer;min-height:28px}
+.pv-allowance .pv-toggle-row input {appearance:none;flex:none;width:30px;height:18px;cursor:pointer;background:light-dark(#acb4c1,#62666d);border-radius:12px;border:0;margin:0;padding:2px}
+.pv-allowance .pv-toggle-row input:before {content:'';display:block;width:14px;height:14px;border-radius:50%;background:white;box-shadow:0 1px 3px #10182824}
+.pv-allowance .pv-toggle-row input:checked {background:#3564e9}
+.pv-allowance .pv-toggle-row input:checked:before {transform:translateX(12px)}
+.pv-allowance summary {list-style:none;color:var(--pv-muted);font-size:12px}
+.pv-allowance summary::-webkit-details-marker {display:none}
+.pv-allowance details[open] summary svg {transform:rotate(180deg)}
+.pv-allowance details {margin-top:-4px}
+.pv-allowance .pv-budget-note {align-items:flex-start;padding:10px 12px;background:var(--pv-soft);border-radius:8px}
+.pv-allowance .pv-budget-note svg {margin-top:1px}
+.pv-allowance .pv-budget-note.caution {color:var(--pv-warning);background:var(--pv-warning-bg)}
+.pv-allowance [role=alert],.pv-allowance.risk .pv-budget-title :is(svg,strong) {color:var(--pv-danger)}
+.pv-allowance.risk .pv-budget-note {background:var(--pv-danger-bg);color:var(--pv-danger)}
+.pv-balance-row,.pv-budget-total {display:flex;align-items:baseline;gap:6px;flex-wrap:wrap;color:var(--pv-muted);font-size:12px}
+.pv-budget-total strong {font-size:26px;line-height:32px;letter-spacing:-.6px;color:var(--pv-text);font-weight:600}
+.pv-allowance .pv-budget-summary {display:grid;gap:6px;padding-top:12px;border-top:1px solid var(--pv-divider)}
+.pv-budget-line b {font-weight:500;color:var(--pv-text);text-align:end}
+.pv-allowance .pv-meter {height:5px;background:var(--pv-hover);border-radius:6px;overflow:hidden;margin:3px 0}
+.pv-allowance .pv-meter div {height:100%;background:var(--pv-brand);border-radius:inherit}
+.pv-allowance .pv-budget-state {display:inline-flex;gap:5px;align-items:center;margin-left:auto;color:var(--pv-success);font-size:12px}
+.pv-budget-state:before {content:'';width:6px;height:6px;background:currentColor;border-radius:50%}
+.pv-allowance .pv-budget-state.paused {color:var(--pv-warning)}
+.pv-allowance :is(button,input,summary):focus-visible {outline:2px solid var(--pv-focus);outline-offset:2px}
+.pv-allowance .pv-budget-field input:focus-visible {outline:0}
+@container (max-width:235px){
+  .pv-allowance .actions button {padding-inline:8px}
+  .pv-allowance .actions button.main {min-width:0}
+  .pv-allowance .pv-budget-title {flex-wrap:wrap;gap:5px}
+}
+.pv-mode-guide .pv-guide-list {display:grid}
+.pv-mode-guide .pv-guide-row {display:flex;width:100%;min-width:0;min-height:80px;align-items:center;gap:16px;justify-content:flex-start;text-align:left;padding:12px 0;white-space:normal;color:var(--fg);line-height:1.5}
+.pv-mode-guide div.pv-guide-row+.pv-guide-row {border-top:1px solid var(--line)}
+.pv-mode-guide button.pv-guide-row {padding:12px;border-radius:12px;border:1px solid var(--line);margin:4px 0}
+.pv-mode-guide button.pv-guide-row:hover {background:var(--soft);border-color:color-mix(in srgb,var(--link) 52%,var(--line))}
+.pv-mode-guide button.pv-guide-row>svg {color:var(--hint)}
+.pv-mode-guide button.pv-guide-row:hover>svg {transform:translateX(2px);color:var(--link)}
+.pv-guide-description {flex:1;display:grid;gap:4px;min-width:0;overflow-wrap:anywhere}
+.pv-guide-description b {font-size:14px;font-weight:600;line-height:20px}
+.pv-guide-description small {font-size:11px;font-weight:500;margin-left:7px;color:var(--hint)}
+.pv-guide-description span {font-size:12px;line-height:18px;color:var(--hint)}
+.pv-mini-flow {display:flex;width:88px;height:52px;align-items:center;justify-content:center;color:var(--link);flex:none;gap:3px}
+.pv-mini-frame {display:grid;place-items:center;overflow:hidden;border-radius:7px;width:100%;height:100%;background:var(--faint)}
+.pv-mini-frame img,.pv-mini-frame svg.pv-scene {width:100%;height:100%;object-fit:cover}
+.pv-mini-flow.flow-04 .pv-mini-frame {width:56px;height:39px;align-self:flex-start}
+.pv-mini-flow.flow-04 .pv-mini-frame+span {align-self:flex-end;margin-left:-23px;box-shadow:0 0 0 2px var(--paper)}
+.pv-mini-flow.flow-03 .pv-mini-frame {width:calc(50% - 2px)}
+.pv-mini-flow.flow-01 {background:var(--faint);border-radius:8px}
+.pv-mode-guide footer {margin-top:0}
+.pv-mode-guide footer button[data-keep] {padding:6px 18px;min-height:32px;border:1px solid var(--line);background:transparent}
+.pv-mode-guide footer button[data-keep]:hover {background:var(--soft)}
+.pv-v18 .pv-fusion .pv-ref-heading {font-size:13px;font-weight:600;color:var(--fg);gap:8px;margin-bottom:8px}
+.pv-fusion .pv-ref-heading small {font-size:12px;font-weight:400;color:var(--hint);font-variant-numeric:tabular-nums}
+.pv-fusion .pv-ref-heading small:last-child {margin-left:auto}
+.pv-v18 .pv-fusion .pv-ref-add {flex:none;color:var(--link);border-color:color-mix(in srgb,var(--link) 38%,var(--line));background:color-mix(in srgb,var(--link) 5%,transparent);font-size:12px}
+.pv-v18 .pv-fusion .pv-ref-add:hover:enabled {background:var(--faint);border-color:var(--link)}
+.pv-v18 .pv-fusion :is(.pv-ref-preview,.pv-ref-add) {border-radius:8px}
+.pv-v18 .pv-fusion .pv-ref-preview:has(.pv-ref-audio) {background:var(--faint)}
+.pv-v18 .pv-ref-audio {display:flex;align-items:center;gap:2px;color:var(--link)}
+.pv-v18 .pv-ref-audio i {width:2px;border-radius:2px;background:currentColor}
+.pv-v18 .pv-ref[data-drop] .pv-ref-preview {outline:2px solid var(--link);outline-offset:-2px}
+.pv-v18 .pv-ref-preview:focus-visible {outline:2px solid var(--link)}
+.pv-v18 .pv-mode-info {color:var(--hint);padding:4px}
+.pv-v18 .pv-fusion .pv-ref-tip {display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:12px;line-height:18px;min-height:22px}
+.pv-v18 .pv-fusion .pv-ref-tip .pv-blue {padding-inline:4px;font-weight:500}
+.pv-v18 .pv-fusion .pv-ref-line {height:28px;font-size:12px}
+.pv-v18 .pv-fusion .pv-ref-line button:last-child {width:24px;height:24px;border-radius:6px}
+.pv-v18 .pv-fusion .pv-ref-line button:last-child:is(:hover,[aria-expanded=true]) {background:var(--soft);color:var(--fg)}
+.pv-v18 .pv-fusion .pv-ref-remove {width:20px;height:20px}
+@container creation (min-width:480px){.pv-creation.pv-v18 .pv-fusion {--tw:88px;--th:68px}}
+@container creation (max-width:479px){.pv-v18 .pv-fusion {--tw:68px;--th:58px}}
+@container creation (max-width:300px){.pv-creation.pv-v18 .pv-fusion {--tw:62px;--th:54px}.pv-v18 .pv-fusion .pv-ref-add {font-size:11px}}
+@media(max-width:420px){
+ .pv-mode-guide .pv-mini-flow {width:68px;height:42px}
+ .pv-mode-guide .pv-guide-row {gap:9px}
+ .pv-mode-guide button.pv-guide-row {padding:10px 8px}
+}
+@media(hover:hover){
+ .pv-v18 .pv-ref:not(:hover,:focus-within) .pv-ref-remove {opacity:0}
+ .pv-v18 .pv-ref:hover .pv-ref-preview {cursor:grab}
+}
+@media(prefers-reduced-motion:no-preference){
+ .pv-v18 .pv-ref-remove,.pv-mode-guide .pv-guide-row,.pv-mode-guide .pv-guide-row>svg,.pv-allowance button:not(.main),.pv-allowance .pv-toggle-row input,.pv-allowance .pv-toggle-row input:before {transition:opacity .14s,background .14s,transform .14s,border-color .14s}
+ .pv-allowance button.main {transition:transform .14s,filter .14s}
+ .pv-allowance button:enabled:active,.pv-mode-guide button:enabled:active {transform:translateY(1px)}
+ .pv-mode-guide[open] {animation:pv-reveal-choice .16s ease-out}
+}
+@keyframes pv-reveal-choice {from{opacity:.3;transform:translateY(5px)}to{opacity:1;transform:none}}
 .pv-panel__content { padding-block: 12px 16px; }
 .pv-panel__slot-title { display: inline-flex; gap: 6px; align-items: center; font-size: 12px; }
 .pv-panel__narrow {
@@ -3435,8 +3634,9 @@ window.__ModuleLoader__.load({
 .pv-v18 .pv-ref-preview,.pv-v18 .pv-ref-add {width:var(--tw);height:var(--th);background:var(--soft);border-radius:9px;overflow:hidden}
 .pv-v18 .pv-ref-add {flex-direction:column;border:1px dashed var(--hint);color:var(--hint);font-size:11px;gap:3px}
 .pv-v18 .pv-ref-add b {font-size:22px;font-weight:300}
+.pv-v18 .pv-ref-preview {position:relative}
 .pv-v18 .pv-ref-preview .pv-card-thumb {width:100%;height:100%}
-.pv-v18 .pv-ref-preview img {object-fit:contain;background:var(--soft);pointer-events:none}
+.pv-v18 .pv-ref-preview img {object-fit:cover;background:var(--soft);pointer-events:none}
 .pv-v18 .pv-ref-remove {position:absolute;right:4px;top:4px;background:#162034ad;color:white;width:19px;height:19px;line-height:16px;border-radius:50%;font-size:16px}
 .pv-v18 .pv-ref-line {height:26px;justify-content:space-between}
 .pv-v18 .pv-ref-name {display:block;min-width:0;flex:1;text-align:left;overflow:hidden;text-overflow:ellipsis;padding-left:2px}
@@ -3449,7 +3649,12 @@ window.__ModuleLoader__.load({
 .pv-v18 .pv-ref-panel {--idle-gap:0px}
 .pv-v18 .pv-blue,.pv-v18 .pv-ref-name:hover {color:var(--link)}
 .pv-v18 .pv-ref button:focus-visible {outline-offset:-2px}
-.pv-card-confirm {padding:18px;border-radius:16px;border:1px solid var(--line);background:var(--paper);color:var(--fg);width:min(420px,calc(100vw - 32px));margin:auto;max-height:85dvh;overflow:auto;font:13px/20px system-ui}
+.pv-card-confirm {
+  --gutter:24px;box-sizing:border-box;width:min(520px,100vw - 32px);max-width:none;max-height:min(85dvh,100dvh - 24px);
+  padding:var(--gutter);margin:auto;overflow:auto;overscroll-behavior:contain;
+  border-radius:16px;border:1px solid var(--line,var(--pv-line));background:var(--paper,var(--pv-surface));color:var(--fg,var(--pv-text));
+  font:14px/22px system-ui;box-shadow:0 16px 54px #10182826
+}
 .pv-remove-target {display:flex;align-items:center;gap:10px;margin-top:12px}
 .pv-card-confirm p {color:var(--hint);overflow-wrap:anywhere}
 .pv-card-confirm mark {color:var(--link);background:var(--faint)}
@@ -3470,13 +3675,73 @@ window.__ModuleLoader__.load({
 .pv-card-confirm footer .pv-switch-save{background:var(--pv-brand);color:light-dark(white,#15203a)}
 .pv-shelf .pv-card-confirm{--paper:var(--pv-surface);--fg:var(--pv-text);--line:var(--pv-line);--hint:var(--pv-muted);--soft:var(--pv-soft)}
 .pv-shelf .pv-card-confirm footer button{background:var(--pv-soft);padding:6px 10px}
-.pv-card-confirm footer button{font-size:13px;min-height:32px}
+.pv-card-confirm footer button{font-size:14px;min-height:36px}
 .pv-v18 .pv-card-foot button{white-space:nowrap}
 
 .pv-card-confirm::backdrop {background:#09091066}
 .pv-card-confirm footer {display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap}
 .pv-card-confirm footer button {padding:5px 8px;background:var(--soft);border-radius:8px}
 .pv-card-confirm .pv-danger {color:light-dark(#a53d18,#fbb788)}
+/* Let creation and spending dialogs use the host window, even in a narrow pane. */
+.pv-root .pv-budget-entry {
+  display:flex;align-items:center;gap:12px;width:100%;margin-bottom:16px;padding:16px;
+  color:var(--pv-text);background:var(--pv-surface);border:1px solid var(--pv-line);border-radius:14px;
+  font:inherit;text-align:start;cursor:pointer;white-space:normal;box-sizing:border-box
+}
+.pv-root .pv-budget-entry:hover {border-color:var(--pv-brand)}
+.pv-budget-entry>svg:first-child {color:var(--pv-brand)}
+.pv-budget-entry>svg:last-child {margin-left:auto;color:var(--pv-muted)}
+.pv-budget-entry span {display:grid;gap:4px;min-width:0;overflow-wrap:anywhere}
+.pv-budget-entry span strong {font-size:15px;line-height:22px;font-weight:600}
+.pv-budget-entry span small {color:var(--pv-muted);font-size:13px;line-height:20px}
+.pv-card-confirm:is(.pv-mode-guide,.pv-allowance) {
+  --paper:var(--pv-surface);--fg:var(--pv-text);--hint:var(--pv-muted);overflow:hidden
+}
+.pv-card-confirm:is(.pv-mode-guide,.pv-allowance)[open] {display:flex;flex-direction:column;gap:0}
+.pv-card-confirm:is(.pv-mode-guide,.pv-allowance)>:is(strong,.pv-budget-title,footer,.actions) {flex:none}
+.pv-card-confirm>strong,.pv-allowance .pv-budget-title strong {font-size:18px;line-height:26px;font-weight:600}
+.pv-card-confirm.pv-mode-guide>p {font-size:14px;line-height:22px;margin:8px 0 0}
+.pv-card-confirm :is(.pv-guide-list,.pv-budget-body) {
+  min-height:0;overflow-y:auto;overscroll-behavior:contain;margin:16px -6px;padding:4px 6px;scrollbar-width:thin
+}
+.pv-card-confirm .pv-guide-description b {font-size:15px;line-height:22px}
+.pv-card-confirm .pv-guide-description span {font-size:13px;line-height:20px}
+.pv-card-confirm .pv-budget-body {display:grid;gap:20px;grid-template-columns:minmax(0,1fr);grid-auto-rows:max-content}
+.pv-card-confirm .pv-budget-title {gap:10px}
+.pv-card-confirm .pv-budget-title button {padding:6px;display:flex;align-items:center;justify-content:center;min-height:30px}
+.pv-card-confirm .pv-budget-title button svg {color:var(--pv-muted)}
+.pv-budget-scope {display:grid;gap:9px}
+.pv-card-confirm .pv-budget-modes button {min-height:36px;font-size:14px;line-height:20px}
+.pv-card-confirm .pv-budget-field {min-height:46px;flex:0 1 240px;gap:10px;padding:0 14px;font-size:14px}
+.pv-card-confirm .pv-budget-field input {font-size:24px;line-height:32px}
+.pv-card-confirm .pv-limit-row {flex-wrap:nowrap;gap:16px}
+.pv-card-confirm .pv-limit-row>span:first-child {flex:none;font-weight:500}
+.pv-card-confirm .pv-budget-summary {gap:12px;padding-top:0;border:none}
+.pv-card-confirm .pv-budget-summary strong {font-size:32px;line-height:40px}
+.pv-card-confirm .pv-budget-line,.pv-card-confirm .pv-budget-body p {font-size:14px;line-height:22px}
+.pv-card-confirm .pv-budget-body .pv-budget-scope p {font-size:13px;line-height:20px}
+.pv-card-confirm .pv-budget-note {font-size:14px;line-height:22px;padding:14px 16px;gap:10px;border-radius:10px}
+.pv-card-confirm .pv-budget-note svg {margin-top:3px}
+.pv-card-confirm .pv-toggle-row input {width:34px;height:20px}
+.pv-card-confirm .pv-toggle-row input:before {width:16px;height:16px}
+.pv-card-confirm .pv-toggle-row input:checked:before {transform:translateX(14px)}
+.pv-card-confirm details {margin:0}
+.pv-card-confirm summary {font-size:14px;line-height:22px}
+.pv-card-confirm details[open] summary {margin-bottom:12px}
+.pv-card-confirm.pv-mode-guide footer,.pv-card-confirm.pv-allowance .actions {margin:0;padding-top:18px;border-top:1px solid var(--pv-divider);gap:12px}
+.pv-card-confirm.pv-mode-guide footer button[data-keep],.pv-card-confirm.pv-allowance .actions button {
+  min-height:36px;min-width:84px;font-size:14px;line-height:20px;padding:7px 18px;border-radius:9px
+}
+.pv-card-confirm.pv-allowance .actions button:not(.main) {border:1px solid var(--pv-line)}
+@media(max-width:480px), (max-height:560px) {
+  .pv-card-confirm {--gutter:16px;max-height:calc(100dvh - 24px)}
+  .pv-card-confirm :is(.pv-guide-list,.pv-budget-body) {margin-block:10px;gap:14px}
+  .pv-card-confirm .pv-budget-modes button {font-size:12px}
+  .pv-card-confirm .pv-budget-field input {font-size:20px}
+  .pv-card-confirm.pv-allowance .actions button {padding-inline:10px;min-width:60px}
+  .pv-card-confirm.pv-mode-guide footer,.pv-card-confirm.pv-allowance .actions {padding-top:14px}
+}
+
 .pv-v18 .pv-create-actions .pv-card-tools button.pv-param.audio .pv-audio-label {display:inline;flex:none;white-space:nowrap}
 .pv-creation.pv-v18 .pv-create-actions:has(.pv-voice-shortcut) .pv-card-tools {gap:4px}
 .pv-creation.pv-v18 .pv-create-actions .pv-card-tools button.pv-voice-shortcut {padding-inline:5px;gap:3px}
@@ -4711,7 +4976,7 @@ window.__ModuleLoader__.load({
     }
 
     const cardNames = {
-      '01':'文生视频','02':'图生视频','03':'首尾帧','04':'多参考图','05':'视频延长',
+      '01':'文生视频','02':'图生视频','03':'首尾帧','04':'多参考视频','05':'视频延长',
       '06':'视频扩幅','08':'视频超分','09':'音效生成','12':'动作模仿','13':'视频口播',
       '14':'图片数字人','15':'主体替换','16':'音乐 MV','00':'标准文字模板',
     }
@@ -4720,7 +4985,7 @@ window.__ModuleLoader__.load({
     // One-line capability hint under each mode tile: what the mode needs or does.
     const CARD_MODE_HINTS={
       '01':['一段文字描述','From a text prompt'],'02':['一张图作首帧','One image as first frame'],'03':['首帧加尾帧','First and last frames'],
-      '04':['1–7 张参考图','1–7 reference images'],'05':['续写已有视频','Continue a video'],'06':['改成新画幅','Change the aspect ratio'],
+      '04':['V7 支持图片、视频和音频','V7 images, video and audio'],'05':['续写已有视频','Continue a video'],'06':['改成新画幅','Change the aspect ratio'],
       '08':['提升清晰度','Increase resolution'],'12':['跟随参考动作','Follow reference motion'],'15':['替换视频人物','Replace a person'],
       '00':['按模板 ID 生成','Generate from a template ID'],'09':['为视频配音效','Add sound effects'],'13':['视频人物对口型','Lip-sync a video'],
       '14':['让照片开口说话','Make a photo speak'],'16':['用音乐一键成片','Music video from a track'],
@@ -4891,7 +5156,7 @@ window.__ModuleLoader__.load({
     const cardSlots=c=>c.options.names??(c.options.pictures?Array.from({length:c.options.pictures},(_,i)=>'picture'+(i+1)):
       [...cardRoles(c.code),...(c.options.audioFile?['voice_audio']:[])])
     const ratiosFor=code=>code==='16'?['9:16','16:9']:code==='06'?['16:9','9:16','1:1']:frameOptions
-    const cardEnglish={'01':'Text to video','02':'Image to video','03':'First & last','04':'References','05':'Extend','06':'Expand','08':'Upscale','09':'Sound','12':'Mimic','13':'Lip sync','14':'Avatar','15':'Swap','16':'Music video','00':'Standard template'}
+    const cardEnglish={'01':'Text to video','02':'Image to video','03':'First & last','04':'Multi-reference video','05':'Extend','06':'Expand','08':'Upscale','09':'Sound','12':'Mimic','13':'Lip sync','14':'Avatar','15':'Swap','16':'Music video','00':'Standard template'}
     const needsText = code => RECREATE_DEFINITIONS.get('SC-'+code)?.promptField !== null
     function initialCard(id, prompt, scope, params = {}, history=false) {
       const recorded=history?String(params?.model??'').toUpperCase():''
@@ -4907,6 +5172,15 @@ window.__ModuleLoader__.load({
         ...fitModel(code,{quality:['08','09','13'].includes(code)?'':params.quality??'720p',duration:base?params.duration??5:null},
           cardModels(code).includes(recorded)?recorded:V7_CODES.includes(code)&&base?'V7':CARD_MODEL),
       }
+    }
+    function newCreationCard(id,prompt,scope,params){
+      const card=initialCard(id,prompt,scope,params)
+      const prefs=catalogSnapshot.generationPreferences
+      if(!prefs||!['01','02','03','04'].includes(card.code))return card
+      const model=card.code==='03'?'V6':prefs.model==='auto'?card.model:prefs.model.toUpperCase()
+      if(prefs.quality!=='auto')card.quality=prefs.quality
+      if(prefs.audio!=='auto')card.audio=prefs.audio==='on'
+      return Object.assign(card,fitModel(card.code,card,model))
     }
     function cardText(c) {
       const {id,code,scope,prompt,quality,duration,aspectRatio,audio,extra,count,template}=c
@@ -4960,7 +5234,7 @@ window.__ModuleLoader__.load({
         if(from!==0||!text.startsWith('使用 PixVerse 示例 ')||text.length>65536)return
         try{
           const c=parseCard({phase:'plain',draft:text,attachmentIds:[],occurrences:[]})
-          if(!c||c.refs.length>7||!Number.isInteger(c.count)||c.count<1||c.count>4)return
+          if(!c||c.refs.length>(c.code==='04'&&c.model==='V7'?40:7)||!Number.isInteger(c.count)||c.count<1||c.count>4)return
           if(c.refs.some(ref=>!/^SC-\d\d\.[1-7]$|^[\da-f-]{36}$/.test(ref)))return
           if(c.options.names?.some(x=>typeof x!=='string'||!/^[a-zA-Z][a-zA-Z0-9_]{0,23}$/.test(x)))return
           const rows=c.options.variants
@@ -5317,7 +5591,52 @@ window.__ModuleLoader__.load({
       if(compare('generateAudio'))list.push(y.every(r=>r.generateAudio===y[0].generateAudio)?y[0].generateAudio?tr('有声','Sound'):tr('无声','Muted'):tr('分项声音','Mixed audio'))
       return list
     }
-    function CardConfirm({title,close,children}){
+    function pvLineIcon(kind,size=18){
+      const paths={
+        preferences:prefIcons.sliders,
+        wallet:'M19 11V7H5a2 2 0 0 1 0-4h12v4 M3 5v13a2 2 0 0 0 2 2h14v-4 M21 11h-5a2.5 2.5 0 0 0 0 5h5Z M16 13.5h.1',
+        clock:'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0ZM12 7v5l3 2',
+        chat:'M20 12a8 8 0 0 1-11 7.5L4 21l1-5A8 8 0 1 1 20 12Z',
+        info:'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0ZM12 11v5M12 7.5v.5',
+        warn:'M10.3 4.5a2 2 0 0 1 3.4 0l8 14A1.7 1.7 0 0 1 20 21H4a1.7 1.7 0 0 1-1.7-2.5ZM12 10v4m0 3v.1',
+        close:'M6 6l12 12M18 6 6 18',
+        arrow:'m9 6 6 6-6 6',
+        down:'m6 9 6 6 6-6',
+        plus:'M5 12h14M12 5v14',
+        play:'M6 4v16l13-8Z',
+        audio:'M3 10v4M7.5 6v12M12 3v18M16.5 7v10M21 10v4',
+      }
+      return h('svg',{width:size,height:size,viewBox:'0 0 24 24',fill:'none',stroke:'currentColor',strokeWidth:1.7,
+        strokeLinecap:'round',strokeLinejoin:'round','aria-hidden':true,style:{flexShrink:0}},h('path',{d:paths[kind]}))
+    }
+    function ModeExample({code,files}){
+      const [previews,show]=useState([])
+      useEffect(()=>{
+        if(!files)return
+        const urls=files.slice(0,2).map(file=>file instanceof Blob&&file.type.startsWith('image/')?URL.createObjectURL(file):safeMediaUrl(file.url)||null)
+        show(urls)
+        return ()=>urls.forEach(url=>{if(url?.startsWith('blob:'))URL.revokeObjectURL(url)})
+      },[files])
+      // The same frame geometry holds a selected thumbnail or a diagram of the input.
+      const frame=i=>{
+        const kind=files?.[i]?.type?.split('/')[0]
+        const night=i===1
+        const scene=h('svg',{className:'pv-scene',viewBox:'0 0 88 48',preserveAspectRatio:'xMidYMid slice',fill:'none'},
+          h('rect',{width:88,height:48,fill:night?'#273d69':'#cfe5fe'}),
+          h('circle',{cx:night?51:38,cy:14,r:6,fill:night?'#f5faff':'#ffbb5a'}),
+          h('path',{d:'M0 37 18 19 37 34 57 15 88 37V48H0Z',fill:night?'#4b6496':'#8eb7ed'}),
+          h('path',{d:'M0 43 28 29 43 40 63 26 88 38V48H0Z',fill:night?'#192c51':'#456fbb'}))
+        return h('span',{className:'pv-mini-frame'},!files?.[i]?scene:
+          kind==='audio'||kind==='video'?pvLineIcon(kind==='audio'?'audio':'play',18):
+          previews[i]?h('img',{alt:'',src:previews[i],onError:()=>show(list=>list.map((url,n)=>n===i?null:url))}):null,
+          files?.[i]&&!previews[i]&&kind!=='video'&&kind!=='audio'?h(Icon,{name:'createImage',size:18}):null)
+      }
+      return h('span',{className:'pv-mini-flow flow-'+code,'aria-hidden':true},
+        code==='01'?h('svg',{width:48,height:26,viewBox:'0 0 48 26',fill:'none',stroke:'currentColor',strokeWidth:2,strokeLinecap:'round'},
+          h('path',{d:'M3 8V5H17V8M10 5V21M7 21H13 M24 6H45M24 13H45M24 20H37'})):frame(0),
+        ['03','04'].includes(code)?frame(1):null)
+    }
+    function CardConfirm({title,close,children,variant='',heading}){
       const ref=useRef(null)
       React.useLayoutEffect(()=>{
         const el=ref.current
@@ -5325,8 +5644,8 @@ window.__ModuleLoader__.load({
         el.querySelector('[data-keep]')?.focus({preventScroll:true})
         return ()=>el.close()
       },[])
-      return h('dialog',{ref,className:'pv-card-confirm','aria-label':title,onCancel:e=>{e.preventDefault();close()},
-        onKeyDown:e=>e.stopPropagation()},h('strong',null,title),children)
+      return h('dialog',{ref,className:'pv-card-confirm '+variant,'aria-label':title,onCancel:e=>{e.preventDefault();close()},
+        onKeyDown:e=>e.stopPropagation()},heading??h('strong',null,title),children)
     }
     function installSentRecipes(scope,t){
       const ui=scope.uiConversation??scope.get?.('uiConversation')
@@ -5545,6 +5864,8 @@ window.__ModuleLoader__.load({
       const [busy,setBusy]=useState(false)
       const pendingFile=useRef(null)
       const lastPrompt=useRef({})
+      const parkedRefs=useRef(null)
+      React.useLayoutEffect(()=>{parkedRefs.current=null},[sessionId,desk?.id,card?.scope])
       const parkedNegative=useRef('')
       const [newName,setName]=useState('')
       const [renaming,setRenaming]=useState(false)
@@ -5690,6 +6011,15 @@ window.__ModuleLoader__.load({
             ...('duration'in next?{duration:next.duration}:{}),...('audio'in next?{generateAudio:next.audio}:{})}))
           next.options={...card.options,variants}
         }
+        if(!exit&&(next.code??code)==='04'&&next.refs){
+          const types=next.refs.map(ref=>material(ref)?.type??card.options.types?.[refs.indexOf(ref)]??'image')
+          const options={...(next.options??card.options)}
+          if(types.some(t=>t!=='image')){
+            options.types=types
+            options.names??=roles
+          }else delete options.types
+          next={...next,options}
+        }
         const text=exit?card.prompt:cardText({...card,...next})
         if(!exit&&!parseCard({...state,draft:text})) return setError(tr('无法写入当前参数','Unable to save these settings'))
         if(!current()||!inputActions.insertText(text,{start:0,end:state.draft.length,draftRev:state.draftRev})) {
@@ -5712,7 +6042,9 @@ window.__ModuleLoader__.load({
       const fusion=code==='04'
       const speaking=['13','14'].includes(code)
       const usePrompt=needsText(code)&&!card.options.audioFile
-      const type=i=>fusion?'image':roles[i]?.includes('video')?'video':roles[i]?.includes('audio')?'audio':'image'
+      const mixedMedia=fusion&&card.model==='V7'
+      const cap=mixedMedia?40:7
+      const type=i=>fusion?(card.options.types?.[i]??'image'):roles[i]?.includes('video')?'video':roles[i]?.includes('audio')?'audio':'image'
       const remember=()=>{
         const el=field.current
         if(el)cursor.current={start:el.selectionStart,end:el.selectionEnd,scroll:el.scrollTop}
@@ -5781,7 +6113,7 @@ window.__ModuleLoader__.load({
           setRefEditing(false);setRemoved(null);setDialog(null)
           return
         }
-        if(roles.length>=7)return
+        if(roles.length>=cap)return
         if(!confirmed&&removed.before!==removed.after&&card.prompt!==removed.after)return setDialog({kind:'undo'})
         const names=[...roles],images=[...refs]
         names.splice(removed.index,0,removed.roles[0]);images.splice(removed.index,0,removed.ref)
@@ -5789,17 +6121,33 @@ window.__ModuleLoader__.load({
         write({refs:images,prompt:removed.before!==removed.after?removed.before:card.prompt,options:optionsFor({names})})
         setRemoved(null);setDialog(null)
       }
-      const stage=async(files,index)=>{
+      const stage=async(files,index,choice)=>{
         if(!files.length||busy||upload.current||!current()||stale||renaming)return
-        const append=index===-1
-        if(append&&(!fusion||files.length+refs.length>7))return setError(tr('最多 7 张参考图，请重新选择。','Choose up to 7 images in total.'))
-        const kind=append?'image':type(index)
-        if(!append&&(files.length!==1||!roles[index]||(code==='15'&&index===0)))return
+        const kinds=files.map(file=>file.type.split('/')[0])
+        const existing=refs.filter(r=>r!=='-')
+        if(code==='02'&&!choice){
+          if(files.length>1||kinds[0]!=='image'||(index===-1&&existing.length)){
+            return setDialog({kind:'switchMedia',files,existing,images:kinds.every(t=>t==='image'),rev:state.draftRev})
+          }
+          index=0
+        }
+        const switching=choice==='04'||choice==='03'
+        const append=index===-1&&!switching
+        if(!append&&!switching&&(files.length!==1||!roles[index]||(code==='15'&&index===0)))return
+        const prior=switching?existing.map(()=>'image'):refs.map((_,i)=>type(i)).filter((_,i)=>i!==index)
+        const combined=[...prior,...kinds]
+        if(choice==='04'||fusion){
+          const v7=choice==='04'||mixedMedia
+          const limits={image:v7?30:7,video:v7?5:0,audio:v7?5:0}
+          if(combined.some(t=>!Object.hasOwn(limits,t)||combined.filter(k=>k===t).length>limits[t]))
+            return setError(v7?tr('最多 30 张图片、5 段视频和 5 段音频。','Up to 30 images, 5 videos and 5 audio clips.'):tr('V6 最多 7 张图片，音视频请切换至 V7。','V6 supports 7 images. Switch to V7 for video or audio.'))
+        }
         const ctrl=new AbortController()
         upload.current=ctrl;setBusy(true);setError('')
         const fresh=()=>!ctrl.signal.aborted&&box.current?.isConnected&&current()&&catalogSnapshot.cardScope===card.scope
         try{
-          for(const file of files){
+          for(const [j,file] of files.entries()){
+            const kind=mixedMedia||choice==='04'?kinds[j]:switching||append?'image':type(index)
             if(!file.type.startsWith(kind+'/')||!file.size||file.size>(kind==='image'?20:80)*1048576)throw Error()
             if(kind==='image'){const bitmap=await createImageBitmap(file);bitmap.close()}
           }
@@ -5814,10 +6162,11 @@ window.__ModuleLoader__.load({
           }
           ids.forEach((key,j)=>{
             const file=files[j],url=URL.createObjectURL(file)
-            cardMedia.set(key,{url,type:kind,name:file.name,file,scope:card.scope})
+            cardMedia.set(key,{url,type:kinds[j],name:file.name,file,scope:card.scope})
             setTimeout(()=>{URL.revokeObjectURL(url);cardMedia.delete(key);for(const notify of mediaExpiry)notify(key)},3600000)
           })
-          if(append){
+          if(switching)changeMode(choice,[...existing,...ids])
+          else if(append){
             const names=[...roles],used=new Set([...reservedNames()].map(n=>n.toLowerCase()))
             let n=1
             for(const file of files){
@@ -5843,8 +6192,12 @@ window.__ModuleLoader__.load({
         if(target?.rev!==state.draftRev||target.id!==id)return setError(tr('草稿已变化，请重新选择。','Draft changed. Choose again.'))
         return stage(files,target.index)
       }
-      const changeMode=value=>{
+      const changeMode=(value,chosen)=>{
         if(value===code)return setMenu('')
+        // A single-frame projection may hide, but must not discard, other references.
+        if(fusion || (code==='03'&&!parkedRefs.current)){
+          parkedRefs.current=refs.flatMap((ref,i)=>ref==='-'?[]:[{ref,kind:type(i),name:fusion?roles[i]:'ref'+(i+1)}])
+        }
         if(usePrompt) lastPrompt.current[bank(code)]=card.prompt
         const next=initialCard('PV-'+value,needsText(value)?lastPrompt.current[bank(value)]??'':'',card.scope)
         next.title=cardNames[value]
@@ -5856,16 +6209,40 @@ window.__ModuleLoader__.load({
           return at<0?'-':retained.splice(at,1)[0].ref
         })
         if(value==='04'){
-          next.refs=next.refs.filter(ref=>ref!=='-')
-          next.options.names=next.refs.map((_,i)=>'ref'+(i+1))
+          const inputs=chosen??refs.filter(ref=>ref!=='-')
+          const parked=parkedRefs.current
+          if(parked?.length&&!chosen&&['01','02','03'].includes(code)){
+            const visible=[...inputs]
+            next.refs=parked.map(item=>item.kind==='image'&&visible.length?visible.shift():item.ref)
+            next.options.names=parked.map(item=>item.name)
+            for(const ref of visible){
+              let i=1
+              while(next.options.names.includes('ref'+i))i++
+              next.refs.push(ref)
+              next.options.names.push('ref'+i)
+            }
+          }else{
+            next.refs=inputs
+            next.options.names=inputs.map((_,i)=>'ref'+(i+1))
+          }
+        }
+        if(chosen)next.refs=chosen
+        if(['02','03','04'].includes(value)&&['02','03','04'].includes(code)){
+          next.prompt=card.prompt
+          next.count=card.count
+          if(card.options.variants)next.options.variants=card.options.variants
         }
         if(card.quality&&next.quality&&(value!=='16'||['720p','1080p'].includes(card.quality)))next.quality=card.quality
         if(card.duration && next.duration) next.duration=card.duration
         if(next.duration){
           // Keep an explicit V6/V7 choice between V7-capable modes; otherwise use the new mode's default.
           const keep=V7_CODES.includes(code)&&V7_CODES.includes(value)
-          Object.assign(next,fitModel(value,next,keep?card.model:next.model))
+          Object.assign(next,fitModel(value,next,value==='04'&&(chosen||next.refs.some(ref=>material(ref)?.type!=='image')||next.refs.length>7)?'V7':keep?card.model:next.model))
         }
+        if(next.options.variants)next.options.variants=next.options.variants.map(row=>{
+          const {quality,duration}=fitModel(value,row,next.model)
+          return {...row,quality,duration}
+        })
         if(typeof card.audio==='boolean' && typeof next.audio==='boolean') next.audio=card.audio
         if(card.aspectRatio && next.aspectRatio && !card.options.pictures) {
           next.aspectRatio=ratiosFor(value).includes(card.aspectRatio)?card.aspectRatio:'-'
@@ -5916,6 +6293,7 @@ window.__ModuleLoader__.load({
       const selectedChoice=menu==='model'?card.model||CARD_MODEL:menu==='mode'?code:variants.every(row=>row[menu]===variants[0][menu])?(variants[0][menu]??card[menu]):undefined
       const changeModel=v=>{
         if(v===(card.model||CARD_MODEL)||!cardModels(code).includes(v))return
+        if(fusion&&v!=='V7'&&(refs.length>7||card.options.types))return setError(tr('请先移除音视频，并保留最多 7 张图片。','Remove videos and audio and keep up to 7 images first.'))
         const fit=row=>v==='V7'?{...row,quality:qualitiesFor(code,v).includes(row.quality)?row.quality:'720p',duration:Math.min(60,Math.max(3,row.duration))}:
           {...row,duration:Math.min(15,row.duration)}
         const rows=variants.map(fit)
@@ -6057,7 +6435,7 @@ window.__ModuleLoader__.load({
       const sourceLabel=voiceAudio?tr('上传音频','Upload audio'):tr('文字配音','Text to speech')
       const pickFile=i=>{
         pendingFile.current={index:i,id,rev:state.draftRev}
-        picker.current.multiple=i===-1;picker.current.accept=type(i)+'/*'
+        picker.current.multiple=i===-1||code==='02';picker.current.accept=mixedMedia||code==='02'?'image/*,video/mp4,video/quicktime,audio/mpeg,audio/wav,audio/mp4':type(i)+'/*'
         picker.current.click()
       }
       const changeSource=audio=>{
@@ -6117,7 +6495,8 @@ window.__ModuleLoader__.load({
       const thumb=(i,small=false)=>{
         const data=material(refs[i])
         if(!data)return '＋'
-        if(data.type==='audio')return '♫'
+        if(data.type==='audio')return fusion?h('span',{className:'pv-ref-audio','aria-hidden':true},
+          [5,12,20,9,24,30,11,18,9,24,15,8,4].map((height,k)=>h('i',{key:k,style:{height}}))):'♫'
         const video=data.type==='video'
         const src=safeMediaUrl(data.poster)||(data.file?null:showcaseThumbnail(data.url,96,video))
         return h('span',{className:'pv-card-thumb'},video&&!src?
@@ -6132,7 +6511,7 @@ window.__ModuleLoader__.load({
         if(refEditing&&i===reference)return collapseTools(i)
         setManagedRole(roles[i]);setName(roles[i]);setRefEditing(true);setRenaming(false);setMenu('');expand(false)
       }
-      const roleName=i=>Object.hasOwn(RECREATE_MATERIAL_LABELS,roles[i])?t(RECREATE_MATERIAL_LABELS[roles[i]]):roles[i]
+      const roleName=i=>code==='02'?tr('首帧图','First frame'):Object.hasOwn(RECREATE_MATERIAL_LABELS,roles[i])?t(RECREATE_MATERIAL_LABELS[roles[i]]):roles[i]
       const fusionPanel=()=>{
         const i=reference, disable=busy||renaming
         const remove=j=>mentions.includes(roles[j])?setDialog({kind:'remove',index:j}):removeImage(j)
@@ -6140,15 +6519,16 @@ window.__ModuleLoader__.load({
           const name=roleName(j),data=material(refs[j])
           return h('div',{key:role,className:'pv-ref',draggable:!disable,
             onDragStart:e=>{drag.current=j;e.dataTransfer.setData('application/x-pv-reference',role);e.dataTransfer.effectAllowed='move'},
-            onDragEnd:()=>{drag.current=null},onDragOver:e=>{if(drag.current!==null)e.preventDefault()},
-            onDrop:e=>{if(drag.current!==null){e.preventDefault();e.stopPropagation();move(drag.current,j);drag.current=null}},
+            onDragEnd:()=>{drag.current=null},onDragOver:e=>{if(drag.current!==null){e.preventDefault();e.currentTarget.dataset.drop=''}},
+            onDragLeave:e=>delete e.currentTarget.dataset.drop,
+            onDrop:e=>{delete e.currentTarget.dataset.drop;if(drag.current!==null){e.preventDefault();e.stopPropagation();move(drag.current,j);drag.current=null}},
             onKeyDown:e=>{if(e.altKey&&['ArrowRight','ArrowLeft'].includes(e.key)){e.preventDefault();move(j,j+(e.key==='ArrowRight'?1:-1))}}},
-            btn(data?thumb(j):tr('补传','Upload'),e=>data?showMenu('asset'+j,e):pickFile(j),
+            btn(data?h(React.Fragment,null,thumb(j),data.type==='video'?h('span',{style:{position:'absolute',left:4,bottom:4,color:'white',background:'#151923aa',borderRadius:4,padding:'2px',display:'flex'}},pvLineIcon('play',12)):null):tr('补传','Upload'),e=>data?showMenu('asset'+j,e):pickFile(j),
               {className:'pv-ref-preview',title:name,disabled:disable,'aria-label':(data?tr('预览','Preview '):tr('补传','Upload '))+name}),
-            roles.length>1?btn('×',()=>remove(j),{className:'pv-ref-remove','aria-label':tr('移除','Remove ')+name,disabled:disable}):null,
+            roles.length>1?btn(pvLineIcon('close',14),()=>remove(j),{className:'pv-ref-remove','aria-label':tr('移除','Remove ')+name,disabled:disable}):null,
             h('div',{className:'pv-ref-line'},
               btn(name,()=>insertRole(j),{className:'pv-ref-name',title:role,'aria-label':tr('引用','Reference ')+name,disabled:disable}),
-              btn('⋯',()=>manage(j),{ref:el=>{refButtons.current[j]=el},'aria-label':tr('管理','Manage ')+name,disabled:busy||renaming,'aria-expanded':refEditing&&i===j})))
+              btn(h('svg',{width:16,height:16,viewBox:'0 0 16 16','aria-hidden':true},[3,8,13].map(cx=>h('circle',{key:cx,cx,cy:8,r:1.2,fill:'currentColor'}))),()=>manage(j),{ref:el=>{refButtons.current[j]=el},'aria-label':tr('管理','Manage ')+name,disabled:busy||renaming,'aria-expanded':refEditing&&i===j})))
         })
         const actions=refEditing&&roles[i]?h('div',{className:'pv-ref-tools',key:renaming?'rename':'manage'},
           renaming?h(React.Fragment,null,
@@ -6161,13 +6541,13 @@ window.__ModuleLoader__.load({
             btn(tr('‹ 左移','‹ Left'),()=>move(i,i-1),{disabled:busy||i===0}),
             btn(tr('右移 ›','Right ›'),()=>move(i,i+1),{disabled:busy||i===roles.length-1}))):null
         return h('section',{className:'pv-fusion'},
-          h('div',{className:'pv-ref-heading'},tr('参考图','References')+'　'+roles.length+' / 7',h('i'),roles.length>=7?tr('已满','Full'):tr('可多选','Multi-select')),
+          h('div',{className:'pv-ref-heading'},tr('参考素材','References'),h('small',null,roles.length+' / '+cap),h('small',null,roles.length>=cap?tr('已满','Full'):mixedMedia?tr('图片、视频、音频','Image · Video · Audio'):tr('仅图片','Images only'))),
           h('div',{className:'pv-ref-band'},h('div',{className:'pv-ref-list'},list),
-            btn(roles.length>=7?tr('已达上限','Limit reached'):h(React.Fragment,null,h('b',null,'＋'),tr('添加图片','Add images')),()=>pickFile(-1),{className:'pv-ref-add',disabled:disable||refs.length>=7})),
+            btn(roles.length>=cap?tr('已达上限','Limit reached'):h(React.Fragment,null,pvLineIcon('plus'),tr('添加素材','Add media')),()=>pickFile(-1),{className:'pv-ref-add',disabled:disable||refs.length>=cap})),
           h(ComposerPanel,{stage:actions?(renaming?'rename':'manage'):'',compact:true},actions),
           h('div',{className:'pv-ref-tip'},removed?
-            h(React.Fragment,null,removed.added?tr('已添加 '+removed.roles.length+' 张','Added '+removed.roles.length):tr('已移除 ','Removed ')+removed.roles[0],btn(tr('撤销','Undo'),()=>undoImage(),{className:'pv-blue',disabled:disable})):
-            tr('点名称引用 · 拖动排序 · 可直接拖入图片','Select a name to reference · Drag to reorder or add images')))
+            h(React.Fragment,null,removed.added?tr('已添加 '+removed.roles.length+' 个素材','Added '+removed.roles.length):tr('已移除 ','Removed ')+removed.roles[0],btn(tr('撤销','Undo'),()=>undoImage(),{className:'pv-blue',disabled:disable})):
+            tr('可多选 · 点击名称引用，拖动素材排序','Select multiple files · Click a name to reference, drag to reorder')))
       }
       const control=(label,content,cls='')=>h('div',{className:'ctrl '+cls},h('span',{className:'lab'},label),content)
       const choose=(key,values,value,apply,cls='')=>h('div',{className:'inlineChoice '+cls,onKeyDown:e=>{
@@ -6231,13 +6611,13 @@ window.__ModuleLoader__.load({
       }
       const audioData=voiceAudio?material(refs[1]):null
       const reason=renaming?tr('请先保存名称，或取消改名。','Save or cancel the rename first.'):
-        fusion&&!refs.length?tr('请添加至少一张参考图。','Add at least one reference.'):
+        fusion&&!refs.length?tr('请添加至少一个参考素材。','Add at least one reference.'):
         ratioRequired?tr('原画幅不适用于当前模式，请选择画幅。','Choose a supported ratio for this mode.'):
         durationHint?durationHint:
         voiceHint?voiceHint:
         speechInvalid && (speechLength || promptTouched || speechMin>1)?
           tr('台词需 '+speechMin+'–'+speechLimit+' 字，当前 '+speechLength+' 字','Speech: '+speechLength+' characters (requires '+speechMin+'–'+speechLimit+')'):
-        missingRole?tr('提示词中有已移除的参考图，请修改引用。','Remove missing references from the prompt.'):
+        missingRole?tr('提示词中有已移除的参考素材，请修改引用。','Remove missing references from the prompt.'):
         refs.some(ref=>ref.length===36&&!material(ref))?tr('本地素材已失效，请重新选择。','Local media expired. Select it again.'):
         stale?(catalog.status==='loading'?tr('正在连接 PixVerse…','Connecting to PixVerse…'):
           catalog.status!=='ok'?tr('暂时连不上 PixVerse，恢复后即可发送。','PixVerse is unreachable. You can send once it reconnects.'):
@@ -6269,7 +6649,7 @@ window.__ModuleLoader__.load({
       const hintNotice=!edit?.error&&!error&&(busy||[tr('正在连接 PixVerse…','Connecting to PixVerse…'),tr('暂时连不上 PixVerse，恢复后即可发送。','PixVerse is unreachable. You can send once it reconnects.'),tr('暂时读不到账号信息，恢复后即可发送。','Account details are unavailable. You can send once they load.'),
         tr('请先点 ✓ 应用时长','Apply the duration first'),tr('请填写提示词','Enter a prompt'),tr('请输入口播内容','Enter the speech'),
         tr('请补齐输入素材','Add the missing media'),tr('请填写有效的模板 ID','Enter a valid template ID'),
-        tr('请添加至少一张参考图。','Add at least one reference.'),tr('请先保存名称，或取消改名。','Save or cancel the rename first.'),
+        tr('请添加至少一个参考素材。','Add at least one reference.'),tr('请先保存名称，或取消改名。','Save or cancel the rename first.'),
       ].includes(reason))
       const sendHint=notice||(invalid?(voiceAudio?tr('请上传配音','Add audio'):tr('请填写必要内容','Complete the required fields')):tr('发送创作请求（⌘/Ctrl + Enter）','Send creation request (⌘/Ctrl + Enter)'))
       const cancelEdit=()=>{
@@ -6299,6 +6679,36 @@ window.__ModuleLoader__.load({
       }
       const controls=()=>{
         if(!dialog)return null
+        const close=()=>setDialog(null)
+        const group=dialog.kind==='info'||dialog.kind==='switchMedia'
+        if(group){
+          const info=dialog.kind==='info'
+          const {files,images,existing,rev}=dialog
+          const total=info?0:existing.length+files.length
+          const choose=value=>{
+            close()
+            if(rev!==state.draftRev)return setError(tr('草稿已变化，请重新选择。','Draft changed. Choose again.'))
+            stage(value==='02'?files.slice(0,1):files,0,value)
+          }
+          const choices=info?['01','02','03','04']:['04',...(images&&total===2?['03']:[]),...(images?['02']:[])]
+          const descriptions={
+            '01':tr('用文字描述场景和动作。','Describe a scene and its motion.'),
+            '02':info?tr('用一张图片指定视频的第一帧。','Use one image as the first frame.'):tr('忽略其余素材。','Leaves out all other inputs.'),
+            '03':tr('第一张做首帧，第二张做尾帧。','The first image opens the shot, the second ends it.'),
+            '04':info?tr('V7 可组合图片、视频和音频，V6 仅支持图片。','Combine images, video and audio on V7. V6 supports images only.'):
+              tr('用全部 '+total+' 个素材引导画面和动作。','Use all '+total+' inputs together.'),
+          }
+          const samples=info?null:[...existing.map(r=>material(r)?.file??material(r)).filter(Boolean),...files]
+          return h(CardConfirm,{title:info?tr('选择生成模式','Choose a mode'):tr('这些素材怎么用？','How should these inputs be used?'),close,variant:'pv-mode-guide'},
+            !info?h('p',null,tr('图生视频只用一张图。切换后保留提示词。','Image to video takes one first frame. Your prompt stays.')):null,
+            h('div',{className:'pv-guide-list'},choices.map(k=>h(info?'div':'button',{
+              key:k,className:'pv-guide-row',...(info?{}:{type:'button',onClick:()=>choose(k)})},
+              h(ModeExample,{code:k,files:k==='02'?files:samples}),
+              h('span',{className:'pv-guide-description'},h('b',null,!info&&k==='02'?tr('仅用新选第一张','Use first new image'):names[k],
+                !info&&k!=='02'?h('small',null,k==='04'?'V7':'V6'):null),
+                h('span',null,descriptions[k])),info?null:pvLineIcon('arrow',16)))),
+            h('footer',null,btn(info?tr('知道了','Got it'):tr('取消','Cancel'),close,{'data-keep':true})))
+        }
         const remove=dialog.kind==='remove',undoAdd=dialog.kind==='undoAdd',undo=dialog.kind==='undo'||undoAdd
         const role=roles[dialog.index],token='〔'+role+'〕'
         const start=card.prompt.indexOf(token)
@@ -6308,10 +6718,10 @@ window.__ModuleLoader__.load({
             h('div',{className:'pv-remove-target'},thumb(dialog.index),roleName(dialog.index)),
             h('p',null,tr('提示词中有 '+mentions.filter(r=>r===role).length+' 处引用，移除会一起去掉这些标记。','Removing will also delete '+mentions.filter(r=>r===role).length+' references.')),
             h('p',null,card.prompt.slice(Math.max(0,start-24),start),h('mark',null,token),card.prompt.slice(start+token.length,start+token.length+24))):
-            h('p',null,undoAdd?tr('只删除新增图片和对应标记，其他文字将保留。','Other text will be preserved.'):undo?tr('之后编辑的文字将被覆盖。','This overwrites later edits.'):tr('原消息和任务会保留。','The original message and task will remain.')),
+            h('p',null,undoAdd?tr('只删除新增素材和对应标记，其他文字将保留。','Other text will be preserved.'):undo?tr('之后编辑的文字将被覆盖。','This overwrites later edits.'):tr('原消息和任务会保留。','The original message and task will remain.')),
           h('footer',null,btn(tr('取消','Cancel'),()=>setDialog(null)),
-            remove?btn(tr('换图并保留引用','Replace, keep references'),()=>{setDialog(null);pickFile(dialog.index)}):null,
-            btn(remove?tr('移除图片和引用','Remove both'):undo?tr('确认恢复','Restore'):tr('放弃修改','Discard'),
+            remove?btn(tr('替换并保留引用','Replace, keep references'),()=>{setDialog(null);pickFile(dialog.index)}):null,
+            btn(remove?tr('移除素材和引用','Remove both'):undo?tr('确认恢复','Restore'):tr('放弃修改','Discard'),
               ()=>remove?removeImage(dialog.index):undo?undoImage(true):release(),{className:'pv-danger'})))
       }
       const assets=!fusion&&roles.length?h('div',{className:'pv-card-assets'},roles.map((role,i)=>{
@@ -6335,20 +6745,21 @@ window.__ModuleLoader__.load({
       const foot=h('div',{className:'pv-card-foot'},
         h('div',{className:'pv-card-info'},
           changes.length?h('div',{className:'pv-changes'},changes.join(' · '),btn(tr('还原','Restore'),restore,{disabled:!!desk?.busy||!!desk?.unknown})):null,
-          h('span',null,code==='00'?tr('所选为请求模型，模板可能指定其他模型','Template may override the requested model'):queue?tr('仅更新排队项，顺序不变','Update in place, keep position'):code==='15'?tr('选人、替换分两步确认','Separate approvals for selection and swap'):edit?tr('原任务保留，重发需确认费用','Original kept. Confirm new cost.'):tr('发送后确认费用','Confirm cost after sending'))),
+          h('span',null,code==='00'?tr('所选为请求模型，模板可能指定其他模型','Template may override the requested model'):queue?tr('仅更新排队项，顺序不变','Update in place, keep position'):code==='15'?tr('选人、替换分两步计费','Separate charges for selection and swap'):edit?tr('原任务保留，重发将重新计费','Original kept. New charges apply.'):tr('发送后按授权方式结算','Spending settings apply'))),
         btn(tr('取消','Cancel'),cancelEdit,{disabled:desk?.busy}),
         btn(edit?label:tr('发送 ↑','Send ↑'),send,
           {className:'send','aria-label':label,title:sendHint,disabled:sendBlock}))
       const promptSwitchDialog=pending||lost&&!desk.ackLost
       return h('section',{ref:box,className:'pv-root pv-creation pv-v18'+(edit?' pv-bottom-edit':''),'aria-label':edit?tr('重新编辑','Edit again'):tr('PixVerse 创作卡','PixVerse creation'),
         onKeyDown:onEscape,
-        onPaste:e=>{if(fusion&&e.clipboardData.files.length){e.preventDefault();stage([...e.clipboardData.files],-1)}},
-        onDragOver:e=>{if(fusion&&e.dataTransfer.types.includes('Files'))e.preventDefault()},
-        onDrop:e=>{if(fusion&&e.dataTransfer.files.length){e.preventDefault();stage([...e.dataTransfer.files],-1)}}},
+        onPaste:e=>{if((fusion||code==='02')&&e.clipboardData.files.length){e.preventDefault();stage([...e.clipboardData.files],-1)}},
+        onDragOver:e=>{if((fusion||code==='02')&&e.dataTransfer.types.includes('Files'))e.preventDefault()},
+        onDrop:e=>{if((fusion||code==='02')&&e.dataTransfer.files.length){e.preventDefault();stage([...e.dataTransfer.files],-1)}}},
         h(QueueTools,{ctx,sessionId,useInput,t}),
         h('div',{className:'pv-create-row pv-create-top'},
           h('img',{alt:'',src:cardIcons.PixVerse,className:'pv-create-mark'}),
           edit?h('strong',{title:card.title},card.title):toggle('mode',names[code],{title:names[code]}),
+          ['01','02','03','04'].includes(code)?btn(pvLineIcon('info',16),()=>setDialog({kind:'info'}),{className:'pv-mode-info','aria-label':tr('生成模式说明','Explain modes'),disabled:busy}):null,
           edit?h('small',null,names[code]):card.title!==names[code]&&card.title!==cardNames[code]?h('small',null,card.title):null,
           edit||desk?.saved?h('span',{className:'pv-edit-tag'},queue?tr('编辑队列','Queue'):edit?tr('重新编辑','Editing'):tr('编辑草稿','Draft')):null,
           btn(tr('暂存','Save'),()=>finish(true,false),{className:'pv-hold',disabled:blocked,title:tr('暂存到右侧首页','Save to Home')})),
@@ -6387,7 +6798,7 @@ window.__ModuleLoader__.load({
             card.duration?toggle('model',card.model==='V7'?h(React.Fragment,null,'V7',h('span',{className:'pv-new'},'New')):card.model||CARD_MODEL,{className:'pv-param pv-create-model',title:t('paramModel')+' · '+(card.model||CARD_MODEL),
             'aria-label':t('paramModel')+' '+(card.model||CARD_MODEL)}):null,
             code==='08'?h('small',null,tr('画质增强','Enhance')):null,
-            card.quality?code==='15'?h('small',null,tr('720p · 选人和替换分别确认','720p · Two separate approvals')):shortcut('quality',variants[0].quality):null,
+            card.quality?code==='15'?h('small',null,tr('720p · 选人和替换分别计费','720p · Two separate charges')):shortcut('quality',variants[0].quality):null,
             card.duration?shortcut('duration',variants[0].duration+tr(' 秒',' s')):null,
             card.aspectRatio&&!card.options.pictures?toggle('aspectRatio',ratioRequired?tr('选择画幅','Choose ratio'):card.aspectRatio,{className:'pv-param pv-ratio'}):null,
             card.audio!==null&&code!=='00'?(card.count>1?toggle('generateAudio',mixed('generateAudio')?fieldLabel('generateAudio'):formatChoice('generateAudio',variants[0].generateAudio),{'aria-pressed':mixed('generateAudio')?'mixed':variants[0].generateAudio}):
@@ -6530,7 +6941,7 @@ window.__ModuleLoader__.load({
           let seamless=false,rememberExample
           const target=draft.caseId || (draft.custom && 'PV-'+draft.custom)
           if(cardSeat && scope && target && !current.state.attachmentIds.length) {
-            const card=initialCard(target,draft.cardPrompt??(draft.history?draft.text:''),scope,draft.cardParams??{},!!draft.history)
+            const card=(!draft.history&&draft.custom?newCreationCard:initialCard)(target,draft.cardPrompt??(draft.history?draft.text:''),scope,draft.cardParams??{},!!draft.history)
             if(draft.custom&&!draft.history){
               if(before&&desks.get(sessionId)?.kind==='new')promptSwitch(before,card)
               if(!before && !current.state.occurrences?.length && !draftRecipeReferences(current.state.draft).length && ['01','02'].includes(card.code)){
@@ -8292,7 +8703,7 @@ window.__ModuleLoader__.load({
           ['01','createText',tr('文生视频','Text to video'),tr('从海面升起，飞向夕阳下的白色灯塔。','Fly over the sea toward a lighthouse at sunset.'),tr('镜头从海面缓慢升高，沿礁石向白色灯塔推进。海浪拍打岩岸，夕阳照亮塔身。','Rise above the waves and approach a white lighthouse in the sunset.')],
           ['02','createImage',tr('图生视频','Image to video'),tr('让杯口冒出热气，湖面泛起涟漪。','Add steam to the cup and ripples to the lake.'),tr('保持人物和帐篷的位置不变，让咖啡杯上方冒出细细的热气，远处的湖面泛起涟漪，镜头轻轻推近。','Keep the person and tent in place. Slowly push in as steam rises and ripples cross the lake.')],
           ['03','modeFrames',tr('首尾帧','First and last frames'),tr('从白天到夜晚，花店的灯一盏盏亮起。','Light up a flower shop from day to night.'),tr('保持机位和建筑不变，从白天自然过渡到夜晚。橱窗里的暖灯依次亮起，最后停在尾帧。','Lock the camera and transition from day to night. Illuminate the windows one by one and finish on the last frame.')],
-          ['04','modeRefs',tr('多参考图','Multi-reference'),tr('组合人物、服装和山景，拍一段徒步短片。','Combine a hiker, a jacket and a mountain trail.'),tr('在〔place〕，〔person〕穿着〔item〕沿山路前行。镜头跟随脚步，远处的雪山逐渐清晰。','At 〔place〕, 〔person〕 wears 〔item〕 and walks along the trail. Follow the steps as the mountains come into focus.')],
+          ['04','modeRefs',tr('多参考视频','Multi-reference'),tr('组合人物、服装和山景，拍一段徒步短片。','Combine a hiker, a jacket and a mountain trail.'),tr('在〔place〕，〔person〕穿着〔item〕沿山路前行。镜头跟随脚步，远处的雪山逐渐清晰。','At 〔place〕, 〔person〕 wears 〔item〕 and walks along the trail. Follow the steps as the mountains come into focus.')],
         ]
         const sessions = ctx.get('sessions')
         const page = useRef(null)
@@ -8331,7 +8742,7 @@ window.__ModuleLoader__.load({
             const target = await sessions.create({workspaceId:selected.workspaceId})
             if (panel() !== KIND || !currentPage.isConnected) return
             if (!target || target===source || catalogSnapshot.cardScope!==scope) throw Error()
-            const text=cardText(initialCard(code==='01'?'PV-01':'SC-'+code,prompt,scope))
+            const text=cardText(newCreationCard(code==='01'?'PV-01':'SC-'+code,prompt,scope))
             // Only populate the explicitly created session. Never fall back to the last draft.
             workspace.openSession(target)
             const deadline=performance.now()+5000
@@ -8385,8 +8796,10 @@ window.__ModuleLoader__.load({
                 h('small',{role:'status',style:{color:connected?'var(--pv-success)':'var(--pv-warning)'}},
                   connected?tr('●  已连接','●  Connected'):missing?t('keyMissing'):catalog.status==='loading'?t('keyReading'):tr('连接异常','Disconnected'))),
               h('div',{className:'pv-row'},h('div',null,h('small',null,tr('剩余积分','Credits')),h('b',null,connected&&credits!=null?credits.toLocaleString():'—')),
-                h(Button,{onClick:()=>manage(!settings),'aria-expanded':settings},settings?tr('收起','Close'):missing?tr('配置 API Key','Set API key'):tr('管理 API Key','Manage API key')),
+                h(Button,{onClick:()=>manage(!settings),'aria-expanded':settings},settings?tr('收起','Close'):missing?tr('配置 API Key','Set API key'):tr('账号与生成设置','Account & generation')),
                 site?h(Button,{as:'a',href:'https://'+site+'/',target:'_blank',rel:'noopener noreferrer'},tr('前往平台 ↗','Platform ↗')):null),
+              settings?h(PreferenceSettings,{t,catalog}):null,
+              settings&&connected&&catalog.cardScope?h(BudgetPanel,{t,catalog,settings:true,key:catalog.cardScope}):null,
               settings?h(SettingsView,{t,catalogRegion:catalog.region,onChange:()=>loadCatalog({force:true,afterMutation:true})}):null),
             h('div',{className:'pv-row pv-version'},h('small',null,tr('PixVerse 插件 ','PixVerse '),CLIENT_VERSION),
               h(Button,{icon:'refresh',variant:'ghost',onClick:retry,disabled:refreshing||busy},tr('刷新','Refresh'))),
@@ -8519,6 +8932,275 @@ window.__ModuleLoader__.load({
             : h(ShowcaseFeedback, { showcase: { ...showcase, cases: [] }, t })))
     }
 
+    const prefIcons={sliders:'M3 6h3m5 0h10M3 12h10m5 0h3M3 18h5m5 0h8M11 6a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0M18 12a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0M13 18a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0',film:'M3 4h18v16H3zM7 4v16m10-16v16M3 9h4m10 0h4M3 15h4m10 0h4',cross:'M6 6l12 12M6 18 18 6',reset:'M3 10a9 9 0 1 1 1 7M3 4v6h6',info:'M12 11v5M12 7.5v.2M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0',moon:'M21 13A9 9 0 0 1 11 3 9 9 0 1 0 21 13Z',sun:'M17 12a5 5 0 1 1-10 0 5 5 0 0 1 10 0M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5',spark:'M10 4q1 9 9 9-8 0-9 9-1-9-9-9 8 0 9-9M19 1v6m-3-3h6',sound:'M3 9h4l5-4v14l-5-4H3ZM16 8q4 4 0 8m3-11q7 7 0 14',silent:'M3 9h4l5-4v14l-5-4H3ZM16 10l5 5m0-5-5 5'}
+    const preferenceUrl=BRIDGE+'/pixverse/preferences'
+    const initialPreferences={model:'auto',quality:'auto',audio:'auto'}
+    async function preferenceRequest(sid,body,signal){
+      const url=preferenceUrl+(sid?'?session='+encodeURIComponent(sid):'')
+      const res=await fetch(url,{signal,cache:'no-store',...(body?{method:'POST',headers:{
+        'Content-Type':'application/json','X-PixVerse-Action':'preferences'},body:JSON.stringify(body)}:{})})
+      if(!res.ok)throw Error('Preferences unavailable')
+      return res.json()
+    }
+
+    function PreferenceWindow({t,project,sid,defaults,close}){
+      const tr=(cn,en)=>t('showcaseLanguage')==='zh-CN'?cn:en
+      const settings=!project
+      const [value,set]=useState(defaults)
+      const [error,fail]=useState('')
+      const [busy,wait]=useState(false)
+      const ref=useRef(null)
+      const reset=settings?initialPreferences:defaults
+      const actual=settings?null:{
+        model:value.model==='auto'?project.recommended.model:value.model,
+        quality:value.quality==='auto'?project.recommended.quality:value.quality,
+        audio:value.audio==='auto'?project.recommended.generateAudio:value.audio==='on',
+      }
+      React.useLayoutEffect(()=>{
+        const el=ref.current
+        el.showModal()
+        el.querySelector('input:checked')?.focus({preventScroll:true})
+        // A long-poll response alone does not prove the dialog was displayed.
+        const frame=requestAnimationFrame(()=>{
+          if(settings||document.hidden||!el.open||!el.getClientRects().length)return
+          preferenceRequest(sid,{id:project.id,action:'shown'}).then(data=>{
+            if(!data.shown)close()
+          }).catch(()=>{if(el.open)close()})
+        })
+        return ()=>{cancelAnimationFrame(frame);el.close()}
+      },[])
+      const finish=async apply=>{
+        if(busy)return
+        if(settings&&!apply)return close()
+        wait(true)
+        try{
+          const data=await preferenceRequest(sid,{id:project?.id,action:settings?'settings':apply?'confirm':'cancel',choices:value})
+          if(data.defaults)publishCatalog({...catalogSnapshot,generationPreferences:data.defaults})
+          close()
+        }catch{
+          wait(false)
+          fail(tr('请求已过期或连接不可用，请重试。','Request expired or unavailable. Try again.'))
+          if(!apply)close()
+        }
+      }
+      const glyph=(name,size=16)=>h('svg',{width:size,height:size,viewBox:'0 0 24 24',fill:'none',stroke:'currentColor',
+        strokeWidth:1.75,strokeLinecap:'round',strokeLinejoin:'round','aria-hidden':true},h('path',{d:prefIcons[name]}))
+      const group=(field,label,options)=>h('div',{className:'options',role:'radiogroup','aria-label':label},
+        options.map(([id,name,icon])=>h('label',{key:id},
+          h('input',{type:'radio',name:'pv-pref-'+field,value:id,checked:value[field]===id,
+            disabled:busy,
+            onChange:()=>{fail('');set({...value,[field]:id})}}),
+          h('span',null,icon?glyph(icon):null,name))))
+      const auto=tr('自动','Auto'),yes=tr('有声','On'),no=tr('无声','Off')
+      const fields=[
+        ['model',tr('模型','Model'),[['auto',tr('Agent 推荐','Agent pick'),'spark'],['v6','V6'],['v7','V7']]],
+        ['quality',tr('清晰度','Resolution'),[['auto',auto],['720p','720p'],['1080p','1080p']]],
+        ['audio',tr('镜头原声','Clip audio'),[['auto',auto],['on',yes,'sound'],['off',no,'silent']]],
+      ]
+      const tip=text=>h('p',{className:'tip'},glyph('info'),h('span',null,text))
+      const panel=h('dialog',{ref,className:'pv-pref-dialog','aria-labelledby':'pv-pref-heading',
+        onCancel:e=>{e.preventDefault();finish(false)},onKeyDown:e=>e.stopPropagation()},
+        h('article',null,
+          h('header',null,glyph('sliders',20),
+            h('h1',{id:'pv-pref-heading'},tr('生成偏好','Generation preferences')),
+            h('span',null,settings?tr('通用设置','Defaults'):tr('首次设置','First setup')),
+            h('button',{className:'pref-close','aria-label':tr('关闭','Close'),disabled:busy,onClick:()=>finish(false)},glyph('cross',18))),
+          h('main',null,
+            h('p',{className:'intro'},tr('保存后，新项目会自动沿用，不再询问。你可以随时在设置中修改。','New projects use these settings without asking again. Change them anytime in Settings.')),
+            h('div',{className:'pref-choices'},fields.map(([field,label,options])=>h('div',{key:field,className:'line'},
+              h('div',{className:'label'},label),group(field,label,options)))),
+            settings?tip(tr('自动项由 Agent 根据项目选择。已确认的项目保持原设置。','The agent chooses automatic options per project. Existing projects keep their settings.')):
+              h('section',{'aria-live':'polite','aria-atomic':true},
+                h('div',{className:'summary'},h('div',{className:'sum'},h('span',null,tr('本次采用','Using')),
+                  h('b',null,actual.model.toUpperCase(),h('i',null,'·'),actual.quality,h('i',null,'·'),actual.audio?yes:no))),
+                tip(tr('选择「仅做规划」可继续讨论分镜，本轮不生成，也不保存设置。','Plan only keeps the conversation going without generating clips or saving preferences.'))),
+            error?h('p',{role:'alert'},error):null),
+          h('footer',null,
+            h('button',{className:'pref-reset',disabled:busy||Object.keys(reset).every(k=>reset[k]===value[k]),onClick:()=>set(reset)},
+              glyph('reset'),tr('恢复初始值','Reset')),
+            h('button',{className:'pref-cancel',disabled:busy,onClick:()=>finish(false)},settings?tr('取消','Cancel'):tr('仅做规划','Plan only')),
+            h('button',{className:'primary',disabled:busy,onClick:()=>finish(true)},
+              settings?tr('保存设置','Save'):tr('保存并继续','Save & go')))))
+      const wrapped=h('div',{className:'pv-root',style:{display:'contents'}},panel)
+      return createPortal?createPortal(wrapped,document.body):wrapped
+    }
+
+    function PreferenceSettings({t,catalog}){
+      const [opened,open]=useState(false)
+      const prefs=catalog.generationPreferences??initialPreferences
+      const cn=t('showcaseLanguage')==='zh-CN'
+      const auto=cn?'自动':'Auto'
+      const summary=prefs.configured?[prefs.model==='auto'?(cn?'Agent 推荐':'Agent pick'):prefs.model.toUpperCase(),
+        prefs.quality==='auto'?auto:prefs.quality,prefs.audio==='auto'?auto:prefs.audio==='on'?(cn?'有声':'On'):(cn?'无声':'Off')].join(' · '):(cn?'未设置':'Not set')
+      return h(React.Fragment,null,
+        h('button',{type:'button',className:'pv-budget-entry',onClick:()=>open(true),'aria-haspopup':'dialog'},pvLineIcon('preferences',20),
+          h('span',null,h('strong',null,cn?'生成偏好':'Generation preferences'),
+            h('small',null,summary)),pvLineIcon('arrow',16)),
+        opened?h(PreferenceWindow,{defaults:prefs,t,close:()=>open(false)}):null)
+    }
+
+    function ProjectListener({sid,t,ctx}){
+      const [project,update]=useState(null)
+      useEffect(()=>{
+        const ctrl=new AbortController()
+        let timer
+        const poll=async()=>{
+          if(ctrl.signal.aborted)return
+          const current=ctx.get?.('uiSession')?.adapter?.current?.getSnapshot()?.key
+          if(document.hidden||(current&&current!==sid)){update(null);timer=setTimeout(poll,1200);return}
+          try{
+            const result=await preferenceRequest(sid,null,ctrl.signal)
+            if(ctrl.signal.aborted)return
+            if(result.defaults?.configured){
+              update(null)
+              publishCatalog({...catalogSnapshot,generationPreferences:result.defaults})
+              return
+            }
+            const active=ctx.get?.('uiSession')?.adapter?.current?.getSnapshot()?.key
+            const next=document.hidden||(active&&active!==sid)?null:result.project
+            update(old=>old?.id===next?.id?old:next)
+            timer=setTimeout(poll,next?1200:250)
+          }catch{if(!ctrl.signal.aborted)timer=setTimeout(poll,3000)}
+        }
+        poll()
+        return ()=>{clearTimeout(timer);ctrl.abort()}
+      },[sid,ctx])
+      return project?h(PreferenceWindow,{key:project.id,project,sid,t,defaults:project.defaults,close:()=>update(null)}):null
+    }
+
+    function BudgetPanel({catalog,sid,t,settings}){
+      const tr=(zh,en)=>t('showcaseLanguage')==='zh-CN'?zh:en
+      const [opened,show]=useState(false)
+      const bodyRef=useRef(null)
+      const [g,update]=useState(null),[draft,edit]=useState(null),[step,review]=useState(0)
+      const [error,warn]=useState(''),[saving,save]=useState(false)
+      React.useLayoutEffect(()=>{
+        if(!opened || !bodyRef.current)return
+        const body=bodyRef.current
+        body.scrollTop=0
+        const field=step?null:body.querySelector('input[type=number]')
+        const target=field??body.closest('dialog')?.querySelector('[data-keep]')
+        target?.focus({preventScroll:true})
+      },[opened,step,draft?.mode])
+      const url=BRIDGE+'/pixverse/budget?session='+encodeURIComponent(sid||'')
+      useEffect(()=>{
+        let live=true,timer
+        const read=async()=>{
+          try{
+            const res=await fetch(url)
+            if(!res.ok)throw Error()
+            const data=await res.json()
+            if(live)update(data)
+          }catch{if(live)update(null)}
+          if(live)timer=setTimeout(read,3000)
+        }
+        if(!saving)read()
+        return ()=>{live=false;clearTimeout(timer)}
+      },[url,saving])
+      if(!g)return settings?h('p',null,tr('正在读取本地预算…','Reading local budget…')):null
+      const labels={once:tr('逐次确认','Per request'),session:tr('本次会话','Session'),day:tr('单日预算','Daily')}
+      const active=g.mode!=='once'
+      const summary=(g.waiting?tr('并发已满，排队中 · ','Queued · '):'')+labels[g.mode]+(active?' · '+(g.blocked?tr('已暂停','Paused'):
+        tr('剩余 ','Left ')+g.remaining.toLocaleString()+' / '+g.limit.toLocaleString()+tr(' 积分',' credits')):'')
+      const button=(label,onClick,disabled=false,primary=false)=>h('button',{type:'button',disabled:saving||disabled,onClick,className:primary?'main':''},label)
+      const start=mode=>{edit(mode?{mode,limit:g.limit??'',risky:g.risky??false,renew:g.renew??false,revision:g.revision,localRevision:g.localRevision}:null);review(0);warn('')}
+      const close=()=>{if(!saving){show(false);start(null)}}
+      const open=()=>{start(active?null:sid?'session':'day');show(true)}
+      const entry=settings?h('button',{type:'button',className:'pv-budget-entry',onClick:open,'aria-haspopup':'dialog',disabled:g.pending},
+        pvLineIcon('wallet',20),h('span',null,h('strong',null,tr('生成预算','Generation budget')),
+          h('small',null,g.pending?tr('正在授权','Approval pending'):summary)),pvLineIcon('arrow',16)):
+        active?h('div',{className:'pv-allowance strip'},summary,button(tr('管理','Manage'),open,g.pending)):null
+      if(!opened)return entry
+      const patch=data=>edit({...draft,...data})
+      const commit=async()=>{
+        save(true)
+        try{
+          const res=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json','X-PixVerse-Action':'budget'},
+            body:JSON.stringify({...draft,scope:catalog.cardScope,limit:Number(draft.limit),confirmed:true,riskAccepted:step===2})})
+          if(!res.ok)throw Error()
+          update(await res.json());start(null);show(false)
+        }catch{start(null);warn(tr('未保存，请刷新后核对额度和在途任务。','Changes not saved. Check budget and pending tasks.'))}
+        finally{save(false)}
+      }
+      const daily=draft?.mode==='day',off=draft?.mode==='once'
+      const changed=draft&&(daily||g.mode==='day'?draft.revision!==g.revision:draft.localRevision!==g.localRevision)
+      const editing=draft&&!changed&&!g.pending
+      const danger=editing&&step===2
+      const unit=tr('积分','credits')
+      const current=editing?draft.mode:g.mode
+      const blocked=g.pending||g.blocked||!!g.inFlight
+      const amount=Number(draft?.limit)
+      const valid=Number.isSafeInteger(amount)&&amount>0&&(current!==g.mode||amount>=g.used)
+      const flag=(key,label)=>h('label',{className:'pv-toggle-row'},h('span',null,label),
+        h('input',{type:'checkbox',role:'switch',checked:draft[key],onChange:e=>patch({[key]:e.target.checked})}))
+      const row=(key,value)=>h('div',{className:'pv-budget-line'},h('span',null,key),h('b',null,value))
+      const limit=value=>h('div',{className:'pv-budget-total'},h('strong',null,Number(value).toLocaleString()),' ',unit)
+      const hint=daily?(draft.renew?tr('所有会话共用，每天本地零点恢复，直至关闭。','Shared across chats. Renews at local midnight until disabled.'):
+        tr('所有会话共用，今晚零点到期。','All chats until local midnight.')):tr('仅限当前会话。','Applies only to this chat.')
+      const changeMode=mode=>{
+        if(mode==='once'){
+          if(active){start('once');review(1)}else start(null)
+        }else if(editing)patch({mode,renew:false})
+        else start(mode)
+      }
+      const segment=h('div',{className:'pv-budget-modes',role:'group','aria-label':tr('授权范围','Scope')},
+        ...['once','session','day'].filter(k=>sid||k!=='session').map(k=>h('button',{key:k,type:'button',
+          'aria-pressed':current===k,disabled:saving||g.pending||(k==='day'&&g.sharedBusy)||(k!=='once'&&blocked),onClick:()=>changeMode(k)},labels[k])))
+      const status=g.blocked||g.pending||g.remaining<=0
+      const idle=active?h(React.Fragment,null,
+        h('div',{className:'pv-budget-summary'},
+        h('div',{className:'pv-budget-line'},h('span',null,tr('剩余额度','Remaining')),h('span',null,labels[g.mode])),
+        h('div',{className:'pv-balance-row'},limit(g.remaining),
+          h('span',{className:'pv-budget-state'+(status?' paused':'')},
+            g.blocked?tr('已暂停','Paused'):g.pending?tr('处理中','Pending'):g.remaining<=0?tr('已用完','Depleted'):tr('已授权','Authorized'))),
+        h('div',{className:'pv-meter',role:'meter','aria-label':tr('剩余额度','Remaining'),'aria-valuemin':0,'aria-valuemax':g.limit,
+            'aria-valuenow':Math.max(0,g.remaining)},h('div',{style:{width:Math.max(0,Math.min(100,100*g.remaining/g.limit))+'%'}})),
+        h('div',{className:'pv-budget-line'},h('span',null,tr('已计入 ','Used ')+g.used.toLocaleString()+(g.reserved?tr(' · 预留 ',' · Reserved ')+g.reserved:'')),
+          h('span',null,tr('共 ','Total ')+g.limit.toLocaleString()))),
+        g.renew||g.risky?h('small',null,[g.renew&&tr('每日自动恢复','Renews daily'),g.risky&&tr('允许无报价单笔执行','Unquoted tasks enabled')].filter(Boolean).join(' · ')):null):
+        h(React.Fragment,null,segment,h('p',null,sid?tr('每次生成前，先确认本次所需积分。','Review each request, or set a budget to generate without interruptions.'):
+          tr('单日预算由所有会话共用。会话预算请在对话中设置。','Daily budgets span chats. Set a session budget in a chat.')))
+      const title=!editing||!step?tr('生成预算','Generation budget'):off?tr('关闭预算授权？','Disable budget?'):
+        danger?tr('允许无报价执行？','Allow unquoted tasks?'):tr('核对预算授权','Review budget')
+      const heading=h('div',{className:'pv-budget-title'},pvLineIcon(danger?'warn':'wallet',20),
+        h('strong',null,title),h('small',null,catalog.region==='cn'?tr('国内','CN'):tr('海外','Global')),
+        h('button',{type:'button','data-keep':true,'aria-label':tr('关闭','Close'),disabled:saving,onClick:close},pvLineIcon('close',18)))
+      return h(React.Fragment,null,entry,h(CardConfirm,{title,close,heading,variant:'pv-allowance'+(danger?' risk':'')},
+        h('div',{className:'pv-budget-body',ref:bodyRef},
+        error?h('p',{role:'alert'},error):null,
+        g.waiting?h('p',{role:'status'},tr('并发已满。已保留额度，稍后重新报价并尝试当前任务。','At capacity. Credits reserved while waiting to re-quote this task.')):null,
+        daily&&g.sharedBusy&&!g.pending?h('p',null,tr('其他会话正在授权，暂时不能切换为共享预算。','Wait for other approvals before sharing a daily budget.')):null,
+        g.blocked?h('p',{role:'alert'},tr('扣费不明或超额，已暂停。请核对平台账单。','Paused. Check the bill for an overrun or unknown charge.')):null,
+        g.pending||changed?h('p',null,tr('授权处理中或已变更，请重新核对。','Authorization pending or changed. Review again.')):null,
+        !editing?idle:h(React.Fragment,null,
+          !step?h(React.Fragment,null,h('div',{className:'pv-budget-scope'},segment,h('p',null,hint)),
+            h('label',{className:'pv-limit-row'},h('span',null,tr('总额度','Total limit')),
+              h('span',{className:'pv-budget-field'},
+              h('input',{type:'number',min:1,step:1,inputMode:'numeric',placeholder:'0',value:draft.limit,'aria-invalid':draft.limit!==''&&!valid,onChange:e=>patch({limit:e.target.value})}),unit)),
+            draft.limit!==''&&!valid?h('p',{role:'alert'},!Number.isSafeInteger(amount)||amount<1?
+              tr('请输入大于零的整数。','Enter a positive whole number.'):tr('总额度不能低于已计入的积分。','The limit cannot be less than usage.')):null,
+            g.mode===current&&g.used?row(tr('已计入','Already counted'),g.used+' '+unit):null,
+            daily?flag('renew',tr('每天零点自动恢复','Renew daily at midnight')):null,
+            h('details',{open:draft.risky||undefined},h('summary',null,tr('高级设置','Advanced'),pvLineIcon('down',15)),
+              flag('risky',tr('无报价时仍允许单笔执行','Allow unquoted single tasks')))):
+            !off?h('div',{className:'pv-budget-summary'},
+              h('div',{className:'pv-budget-line'},limit(amount),h('b',null,labels[current])),h('p',null,hint),
+              active&&current===g.mode?row(tr('调整后剩余','New balance'),(amount-g.used)+' '+unit):null):null,
+          off?h('p',null,tr('恢复逐次确认。已经提交的任务仍可能扣费。','Return to per-request approval. Submitted tasks may still incur charges.')):
+            h(React.Fragment,null,
+              (daily&&g.otherSessions)||(active&&g.mode!==current)?h('p',null,tr('将替换原预算，重新计额。','Replaces previous budgets with a fresh limit.')):null,
+              h('div',{className:'pv-budget-note'+(draft.risky?' caution':''),role:danger?'alert':'note'},pvLineIcon(draft.risky?'warn':'info',16),
+                h('span',null,danger?tr('无报价时也会自动执行，每次仅一笔。实际费用可能超过剩余额度，超额或扣费不明后暂停。','Each unquoted task can incur charges beyond your remaining budget. One task at a time. Overruns or unclear charges pause spending.'):draft.risky?tr('额度内自动执行。无报价时每次仅执行一笔，可能超过剩余额度。超额或扣费不明时暂停。','Automatic within budget. One unquoted task at a time may exceed it. Known overruns or unclear charges pause spending.'):
+                  tr('额度内自动执行。超额、无报价或扣费不明时暂停。','Automatic within budget. Pauses for missing quotes, unknown charges or overruns.')))),
+          )),
+        !editing?h('div',{className:'actions'},
+          active?button(tr('关闭授权','Disable'),()=>changeMode('once'),g.pending):button(tr('取消','Cancel'),close),
+          active?button(tr('调整额度','Adjust'),()=>start(g.mode),blocked,true):null):
+        h('div',{className:'actions'},button(tr('取消','Cancel'),close),
+            button(!step?tr('核对授权','Review'):off?tr('确认关闭','Disable'):danger?tr('我接受超额风险','Accept overrun risk'):tr('确认授权','Authorize'),
+              ()=>!step||(!off&&draft.risky&&step===1)?review(step+1):commit(),!off&&(!valid||(daily&&g.sharedBusy)),true))))
+    }
+
     function PixVerseTab({ t, composer }) {
       const catalog = useCatalog()
       const view = usePanelView()
@@ -8569,6 +9251,7 @@ window.__ModuleLoader__.load({
           h('span', { className: 'pv-panel__narrow-label' }, t('narrowSidebar'))),
         h(SettingsSeat,{sessionId:composer.sessionId}),
         h(PanelHeader, { catalog, t, view, id }),
+        catalog.cardScope&&view!=='settings'?h(BudgetPanel,{t,catalog,sid:composer.sessionId,key:catalog.cardScope}):null,
         h(RuntimeNotice, { catalog, t }),
         h('div', { className: 'pv-panel__scroll', ref: scroll, 'data-task-history-scroll': '' },
           h('div', { className: 'pv-axis pv-panel__content' + (view === 'tasks' ? ' pv-panel__content--tasks' : '') },
@@ -8585,6 +9268,8 @@ window.__ModuleLoader__.load({
               all.notice ? h(Feedback, { tone: all.notice.tone, className: 'pv-task-feedback' }, all.notice.text) : null,
               h(TaskHistoryGrid, { catalog, filter, type, search, t, onOpen: openTask })) : null),
             section('showcase', view === 'showcase' ? h(PanelExamples, { t, composer }) : null),
+            view==='settings'?h(PreferenceSettings,{t,catalog}):null,
+            view==='settings'&&catalog.cardScope?h(BudgetPanel,{t,catalog,sid:composer.sessionId,settings:true,key:catalog.cardScope}):null,
             section('settings', view === 'settings' || settingsOpened
               ? h(SettingsView, { t, key: view === 'settings' && intent.current ? 'guided' : 'normal',
                   origin: view === 'settings' ? intent.current : null,
@@ -8696,7 +9381,7 @@ window.__ModuleLoader__.load({
                 if(!live || (key && key!==sessionId) || live.state.phase!=='plain' || live.state.draftRev!==start.draftRev ||
                   live.state.draft!==start.draft || live.state.attachmentIds.length || live.state.occurrences?.length)return
                 if(!snapshot?.key?.configured||!snapshot.cardScope||snapshot.accountError)return openPanelView(ctx,'command','settings')
-                const prompt=cardText(initialCard('PV-01',start.draft,snapshot.cardScope))
+                const prompt=cardText(newCreationCard('PV-01',start.draft,snapshot.cardScope))
                 if(beginDesk(ctx,sessionId,{id:uid(),kind:'new',origin:'start:PV-01',text:prompt,adopt:true}))
                   requestAnimationFrame(()=>activeCards.get(sessionId)?.())
               }).catch(()=>report('PixVerse command unavailable'))
@@ -8705,7 +9390,9 @@ window.__ModuleLoader__.load({
         })
         ctx.slots.inject('conversation.input.dock',()=>ctx.slots.register({
           name:'conversation.input.dock',id:'pixverse-queue',order:21,inject:sessionId=>({sessionId})
-        },({sessionId,useInput})=>sessionId&&useInput?h(QueueTools,{ctx,sessionId,useInput,t}):null))
+        },({sessionId,useInput})=>sessionId?h(React.Fragment,null,
+          h(ProjectListener,{key:sessionId,sid:sessionId,t,ctx}),
+          useInput?h(QueueTools,{ctx,sessionId,useInput,t}):null):null))
         const injectDockSession = sessionId => ({ pixVerseSessionId: sessionId })
 
         let launcherInstalled = false
