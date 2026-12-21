@@ -7,8 +7,21 @@
       "title": "PixVerse",
       "author": "PixVerse",
       "description": "PixVerse video generation tools and task panel with a verified PixVerse Enterprise runtime.",
-      "homepage": "https://github.com/PixVerseAI/enterprise/tree/cc9263c9cb376a3ef6a8cb8a886a57a536f77929/plugin/dsh",
+      "homepage": "https://github.com/PixVerseAI/enterprise/tree/b704f8af9c42607a966faaee203e5b683e5e6b05/plugin/dsh",
       "versions": [
+        {
+          "version": "1.1.9",
+          "engines": {
+            "dsh": "0.2.1-rc.4 || 0.3.0-rc.3 || 0.3.0-rc.4"
+          },
+          "publishTimestamp": 1797845721,
+          "source": {
+            "type": "git",
+            "url": "https://github.com/PixVerseAI/enterprise.git",
+            "commit": "b704f8af9c42607a966faaee203e5b683e5e6b05",
+            "path": "plugin/dsh"
+          }
+        },
         {
           "version": "1.1.3",
           "engines": {
